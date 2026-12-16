@@ -1,0 +1,10 @@
+{
+  "name": "waw-ankauf",
+  "private": true,
+  "scripts": {
+    "dev": "node dev.mjs",
+    "dev:live": "node dev.mjs --live",
+    "build": "node build.mjs"
+  },
+  "engines": {"node": ">=18"}
+}
