@@ -1,28 +1,125 @@
-<!doctype html><html lang="de"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>W.A.W. · Ankauf</title>
+<!doctype html><html lang="de"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>W.A.W. · Fahrzeugankauf</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f2f5f7;color:#152e43;font:15px/1.5 system-ui}header{background:#102b40;color:white;padding:21px 5%;display:flex;align-items:center;gap:24px}strong{font:bold italic 25px Arial;border-bottom:3px solid #ee9b40}header span{margin-left:auto;color:#bed3df}main{max-width:1280px;margin:auto;padding:28px 4%}section{display:grid;grid-template-columns:34% 1fr;gap:20px}article,aside{background:white;border:1px solid #dfe6ea;border-radius:12px;padding:22px;min-width:0}aside{padding:14px;align-self:start}input,select,button,textarea{font:inherit;border:1px solid #ccd7df;border-radius:7px;padding:10px;background:white;color:inherit}button{cursor:pointer}input,textarea,aside button{width:100%}aside button{display:block;text-align:left;border:0;border-bottom:1px solid #ecf0f3;padding:16px 10px}aside button:hover,.active{background:#e4f2f5;box-shadow:inset 4px 0 #14758a}small{display:block;color:#526b7e;margin:5px 0}h1,h2{margin:0 0 15px}h1{font-size:30px}h2{font-size:23px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}.row h1{margin:0 auto 0 0}.price{flex:1;background:#eff5f8;border-radius:8px;padding:14px;min-width:155px;font-weight:650;font-size:18px}.price small{font-weight:400;font-size:13px}textarea{resize:vertical;margin:6px 0 14px}#save{background:#0b6473;color:white;border:0;padding:11px 20px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 system-ui}summary{cursor:pointer;font-weight:600}details{border-top:1px solid #dfe6ea;padding-top:16px}article{overflow-wrap:anywhere}#msg{color:#925016} @media(max-width:750px){section{display:block}aside{max-height:300px;overflow:auto;margin-bottom:15px}header span{display:none}}
-</style>
-<header><strong>W.A.W.</strong> Nutzfahrzeuge <span>Interner Ankauf · Hamburg & Talkau</span></header>
-<form id="login" style="max-width:380px;margin:10vh auto;padding:24px;background:white"><h2>Ankauf · Anmeldung</h2><label>E-Mail<input type=email id=email autocomplete=username required></label><label>Passwort<input type=password id=pw autocomplete=current-password required></label><p id=err role=alert></p><button>Anmelden</button></form><main id="board" hidden><div class=row><h1>Angebotsprüfung</h1><button id=logout>Abmelden</button><button id=reload>Aktualisieren</button></div><p id=msg role=status></p>
-<section><aside><input id=q placeholder="Fahrzeug oder Absender suchen" aria-label="Suche"><small id=count></small><div id=list></div></aside>
-<article id=panel hidden><small id=meta></small><h2 id=title></h2><p id=sender></p><div class=row id=prices></div>
-<label>Interne Notiz<textarea id=note rows=4 maxlength=3000 placeholder="Zustand, Preisvorstellung und nächste Schritte"></textarea></label>
-<div class=row><select id=state aria-label="Prüfstatus"><option>Offen</option><option>In Prüfung</option><option>Geprüft</option><option>Zurückgestellt</option></select><button id=save>Prüfung speichern</button></div>
-<p>Nur intern. Kein Status löst eine Nachricht an Verkäufer aus.</p><details open><summary>Bewertung und Vergleichsangebote</summary><pre id=info></pre></details></article></section></main>
+*{box-sizing:border-box}body{margin:0;color:#142d40;background:#f3f6f8;font:15px/1.5 system-ui,sans-serif}
+header,nav,.bar,.flex{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{background:#10283c;color:white;padding:16px 5%;gap:30px}
+header b,form b{font:italic 900 25px Arial;letter-spacing:-1px;border-bottom:3px solid #e8ab53}
+header button{background:transparent;color:#dae6ed;border-color:#476278}
+header small{margin-left:auto;color:#cddee8}
+nav button{border:0;border-radius:4px}nav button.on{background:#29465e;color:white}
+main{width:min(1360px,93%);margin:28px auto}button,input,textarea,select{font:inherit;color:inherit;background:white;border:1px solid #d5dfe6;border-radius:8px;padding:10px 14px;max-width:100%}button{cursor:pointer;font-weight:550}button:hover{border-color:#12857c;filter:brightness(.95)}button:disabled{opacity:.55}h1,h2,p{margin:0}h1{font-size:29px;letter-spacing:-1px}h2{font-size:21px}small,.muted{color:#5a7082;font-size:13px}.bar{justify-content:space-between;margin-bottom:18px}
+#stats,.prices{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:18px 0}
+#stats button{text-align:left;padding:16px 20px;font-size:14px;color:#516779}#stats strong{display:block;color:#112c42;font-size:27px;font-weight:650}#stats button.on{border-color:#167d75;box-shadow:inset 0 -3px #167d75}
+.grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;align-items:start}
+section,article,form{background:white;border:1px solid #dde5ea;border-radius:14px;box-shadow:0 3px 6px #13324904;min-width:0}
+article,form{padding:24px;overflow-wrap:anywhere}section{overflow:hidden}.filters{padding:16px}.filters input{flex:1;min-width:150px}#list{max-height:65vh;overflow:auto}#list button{display:grid;grid-template-columns:1fr auto;gap:6px 10px;text-align:left;width:100%;border:0;border-top:1px solid #e5ecf0;border-radius:0;padding:19px;align-items:center}#list button.active{background:#eef8f7;box-shadow:inset 4px 0 #147d78}#list small{font-weight:400}.pill{justify-self:end;font-size:12px;padding:4px 9px;border-radius:20px;background:#fff2d6;color:#805009}.s1{background:#e8f1ff;color:#21559c}.s2{background:#d7f4ed;color:#08624d}.s3{background:#edf0f5;color:#516277}
+.prices{grid-template-columns:repeat(2,1fr);gap:8px}.prices div{background:#f2f6f9;padding:12px;border-radius:9px;font-size:17px;font-weight:650}.prices small{display:block;font-weight:400}
+textarea{width:100%;margin:6px 0;resize:vertical}.primary{background:#0b7069;color:white;border:0}details{border-top:1px solid #dae4e9;padding-top:16px;margin-top:18px}summary{cursor:pointer;font-weight:600}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.7 system-ui}#msg:not(:empty),#err:not(:empty){padding:12px;background:#fff5da;margin:12px 0;border-radius:8px}#count{display:block;padding:0 18px 12px}form{max-width:410px;margin:12vh auto;padding:32px}form input,form button{width:100%;margin:6px 0 16px}form h1{margin:14px 0}#meta{color:#13756e;font-weight:bold;letter-spacing:.7px}article .muted{margin:10px 0}#empty{padding:22px}
+@media(max-width:900px){.grid{grid-template-columns:1fr}#list{max-height:320px}header{gap:10px}nav{order:3;width:100%}#stats{grid-template-columns:repeat(2,1fr);gap:8px}#stats button{padding:10px}article{padding:16px}header small{font-size:11px}h1{font-size:24px}#list button{font-size:13px;padding:12px}#list small{font-size:12px}.prices div{font-size:15px}}
+button,input,textarea,select,summary,.prices div{transition:background .22s,color .22s,box-shadow .22s,transform .22s,border-color .22s}
+button:hover:not(:disabled){filter:none;transform:translateY(-2px);box-shadow:0 6px 16px #091a2d18}
+button:active:not(:disabled){transform:scale(.98)}
+header button:hover,nav button:hover{background:#28485e;color:white}
+#stats button:hover,.prices div:hover{transform:translateY(-3px);background:#effaf8;box-shadow:0 7px 18px #103d4e14}
+#list button:hover:not(:disabled){transform:none;background:#eef7f7;box-shadow:inset 4px 0 #20897d}
+#list button span:first-child{transition:transform .2s}
+#list button:hover span:first-child{transform:translateX(4px)}
+.primary:hover{background:#105850}summary:hover{color:#0b7069}
+:focus-visible{outline:3px solid #52b7ab;outline-offset:3px}
+body:has(#login:not([hidden])){min-height:100svh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 18% 20%,#213747,transparent 58%),linear-gradient(130deg,#0b1722,#080e17 70%,#10292e)}
+#login{width:min(980px,100%);max-width:none;display:grid;grid-template-columns:1.15fr 1fr;overflow:hidden;padding:0;margin:0;color:#f2f6fa;background:#111c29;border:1px solid #ffffff1f;border-radius:24px;box-shadow:0 32px 94px #0006;animation:enter .48s ease-out}
+#login[hidden],[hidden]{display:none!important}
+.brand,.access{padding:clamp(28px,4vw,56px);min-width:0}
+.brand{position:relative;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;isolation:isolate;background:radial-gradient(ellipse at 15% 80%,#36676365,transparent 65%),linear-gradient(152deg,#254053,#162938 49%,#112429)}
+.brand:before{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent 35%,#abefe809,transparent 66%);transform:translateX(-100%);transition:transform 1.4s;z-index:-1}
+.brand:hover:before{transform:translateX(100%)}
+.brand strong{font:italic 900 39px/1 Arial;letter-spacing:-2px}
+.brand small,.access small{display:block;color:#a8c3ce;text-transform:uppercase;letter-spacing:.18em;font-size:11px;font-weight:650;margin-top:8px}
+.brand svg{width:125%;margin:36px -12%;color:#a7d6d5;transition:transform .65s ease}
+.brand:hover svg{transform:translateX(-5px) scale(1.025)}
+.brand footer{font-size:13px;color:#c0d3de}
+.access{align-self:center;padding-block:64px}
+.access small{color:#88d4c7}
+.access h1{font-size:clamp(24px,3vw,34px);line-height:1.2;margin:10px 0 32px}
+.access label{display:block;font-size:14px;color:#d2dde7}
+.access input{background:#0b1521;border-color:#344453;color:#fff;padding:14px;margin:8px 0 20px}
+.access input:hover{border-color:#6b8898}
+.access input:focus{outline:none;border-color:#7ed1c1;box-shadow:0 0 0 4px #72dac018}
+.access .primary{margin:10px 0 0;display:flex;align-items:center;justify-content:space-between;padding:14px 19px;color:#07252b;background:linear-gradient(110deg,#a5dfd4,#7fc7c4)}
+.access .primary:hover{box-shadow:0 6px 24px #4ccfbd29}
+.access button span{font-size:20px;transition:transform .22s}
+.access button:hover span{transform:translateX(5px)}
+#err:not(:empty){background:#263542;color:#fff}
+@keyframes enter{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
+@media(max-width:720px){body:has(#login:not([hidden])){padding:14px}#login{grid-template-columns:1fr;max-width:440px}.brand{padding:26px}.brand strong{font-size:29px}.brand svg{position:absolute;width:175px;right:3%;bottom:0;opacity:.38;z-index:-1}.brand footer{display:none}.access{padding:28px}.access h1{margin-bottom:20px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;transform:none!important}}</style>
+<form id=login>
+<div class="brand"><div><strong>W.A.W.</strong><small>Nutzfahrzeuge</small></div>
+<svg aria-hidden="true" viewBox="0 0 500 235" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
+<path opacity=".3" d="M0 198H500M10 204H280M60 210H210M315 186H480M402 102H500M418 113H472M430 124H487M39 105H2M16 116H57"/>
+<path d="M74 165V81L89 34Q93 24 118 24H204L226 48V144H237V159H211Q204 132 180 136Q151 137 150 178H82Q74 177 74 165Z"/>
+<path d="M82 82L95 45H155L148 82ZM164 45H193L202 80H157ZM158 89V133L146 148V172M78 92H141L137 137H80ZM83 102H136M83 112H135M83 122H134M76 146H96L103 156H76M143 146H126L119 156H143M81 164H141M201 87H190M207 58V132M89 36H175L194 42M74 69H65V89H73"/>
+<path d="M238 137V39H434V137ZM245 46H426V129H245ZM217 146H444V159H422M305 159H224M238 164H293V181H238ZM428 161V177H441V154M254 146V155M281 146V155"/>
+<g opacity=".42"><path d="M260 52V123M273 52V123M286 52V123M299 52V123M312 52V123M325 52V123M338 52V123M351 52V123M364 52V123M377 52V123M390 52V123M403 52V123M416 52V123"/></g>
+<circle cx="182" cy="172" r="25"/><circle cx="182" cy="172" r="15"/><circle cx="182" cy="172" r="6"/><circle cx="332" cy="172" r="25"/><circle cx="332" cy="172" r="15"/><circle cx="332" cy="172" r="6"/><circle cx="390" cy="172" r="25"/><circle cx="390" cy="172" r="15"/><circle cx="390" cy="172" r="6"/>
+<path d="M302 173Q305 140 332 140H390Q416 140 420 173M86 178Q89 197 107 197H121Q134 195 136 179"/></svg>
+<footer>Hamburg &nbsp; / &nbsp; Talkau</footer></div>
+<div class="access"><small>Internes Portal</small><h1>Fahrzeugankauf</h1>
+<label>E-Mail-Adresse<input type=email id=email autocomplete=username required placeholder="name@firma.de"></label>
+<label>Passwort<input type=password id=pw autocomplete=current-password required placeholder="••••••••"></label>
+<p id=err role=alert></p><button class=primary>Anmelden <span aria-hidden=true>→</span></button></div></form>
+<div id=board hidden><header><b>W.A.W.</b><nav><button id=all class=on>Übersicht</button><button id=work>In Prüfung</button><button id=later>Zurückgestellt</button></nav><small id=mode>Interner Ankauf</small><button id=logout>Abmelden</button></header>
+<main><div class=bar><div><h1>Fahrzeugangebote</h1><p class=muted id=updated></p></div><button id=reload>↻ Aktualisieren</button></div>
+<div id=stats></div><p id=msg role=status></p>
+<div class=grid><section><div class="flex filters"><input type=search id=q placeholder="Fahrzeug, Ort oder Absender" aria-label="Suche"><select id=filter aria-label="Prüfstatus filtern"><option>Alle</option><option>Offen</option><option>In Prüfung</option><option>Geprüft</option><option>Zurückgestellt</option></select><select id=sort aria-label="Sortierung"><option>Neueste</option><option>Preis aufsteigend</option><option>Preis absteigend</option></select><label><input id=real type=checkbox> Ohne Tests</label></div><small id=count></small><div id=list></div></section>
+<article id=panel hidden><small id=meta></small><h2 id=title></h2><p id=sender class=muted></p><div class=prices id=prices></div><p id=hint class=muted></p>
+<label>Interne Notiz<textarea id=note rows=3 maxlength=3000 placeholder="Zustand, Preis und nächste Schritte"></textarea></label>
+<div class=flex><select id=state aria-label="Prüfstatus"><option>Offen</option><option>In Prüfung</option><option>Geprüft</option><option>Zurückgestellt</option></select><button id=save class=primary>Prüfung speichern</button></div>
+<p class=muted>Nur intern. Beim Speichern wird keine Nachricht versendet.</p>
+<details><summary>Fotohinweise</summary><pre id=photos></pre></details><details open><summary>Bewertung und Vergleichsangebote</summary><pre id=info></pre></details></article></div></main></div>
 <script>
 const e=id=>document.getElementById(id),put=(id,v)=>e(id).textContent=v,money=v=>v==null?'Offen':Number(v).toLocaleString('de-DE')+' €',title=x=>[x.v.marke,x.v.modell].filter(Boolean).join(' ')||'Fahrzeug',date=x=>new Date(x.date).toLocaleDateString('de-DE');
 let data=[],cur,busy=false;
-function ok(){return !cur||cur.note===e('note').value&&cur.state===e('state').value||confirm('Ungespeicherte Änderungen verwerfen?')}
-function list(){let rows=data.filter(x=>(title(x)+' '+x.email+' '+x.state).toLowerCase().includes(e('q').value.toLowerCase()));put('count',rows.length+' Treffer · '+data.filter(x=>x.state==='Offen').length+' insgesamt offen');e('list').replaceChildren();for(let x of rows){let b=document.createElement('button');b.textContent=title(x);b.className=x===cur?'active':'';let s=document.createElement('small');s.textContent=[money(x.v.preis_eur),x.state,date(x),x.test?'Test':''].filter(Boolean).join(' · ');b.append(s);b.onclick=()=>{if(!busy&&ok()){put('msg','');show(x)}};e('list').append(b)}}
-function show(x){cur=x;list();e('panel').hidden=!x;if(!x)return;put('meta',[x.test?'TESTANGEBOT':'ANGEBOT',date(x),x.v.baujahr,x.v.km?x.v.km.toLocaleString('de-DE')+' km':'',x.v.ort].filter(Boolean).join(' · '));put('title',title(x));put('sender',x.email);put('info',x.details);e('note').value=x.note;e('state').value=x.state;e('prices').replaceChildren();for(let [k,v] of [['Wunschpreis'+(x.v.netto===true?' netto':x.v.netto===false?' brutto':''),money(x.v.preis_eur)],['Einkaufsgrenze',x.lo?money(x.lo)+' – '+money(x.hi):'Offen'],['Verkauf geschätzt',money(x.sale)]]){let d=document.createElement('div'),s=document.createElement('small');d.className='price';s.textContent=k;d.append(s,v);e('prices').append(d)}}
+const states=['Offen','In Prüfung','Geprüft','Zurückgestellt'];
+function dirty(){return cur&&(cur.note!==e('note').value||cur.state!==e('state').value)}
+function ok(){return !dirty()||confirm('Ungespeicherte Änderungen verwerfen?')}
+window.onbeforeunload=ev=>{if(dirty()){ev.preventDefault();ev.returnValue=''}};
+function node(tag,text,cls=''){let n=document.createElement(tag);n.textContent=text;n.className=cls;return n}
+function apply(value){e('filter').value=value;list()}
+function list(){
+ const status=e('filter').value,baseRows=data.filter(x=>!e('real').checked||!x.test);
+ e('stats').replaceChildren();
+ for(const s of ['Alle','Offen','In Prüfung','Geprüft']){
+ const b=node('button',s==='Alle'?'Angebote gesamt':s,s===status?'on':'');b.append(node('strong',baseRows.filter(x=>s==='Alle'||x.state===s).length));b.onclick=()=>apply(s);e('stats').append(b)}
+ for(const [id,s] of [['all','Alle'],['work','In Prüfung'],['later','Zurückgestellt']])e(id).className=s===status?'on':'';
+ const rows=baseRows.filter(x=>(status==='Alle'||x.state===status)&&[title(x),x.email,x.v.ort,x.v.art,x.v.baujahr].join(' ').toLowerCase().includes(e('q').value.trim().toLowerCase()));
+ const dir=e('sort').selectedIndex===1?1:-1;
+ if(e('sort').selectedIndex)rows.sort((a,b)=>(a.v.preis_eur*dir||Infinity)-(b.v.preis_eur*dir||Infinity));
+ put('count',rows.length+' von '+baseRows.length+' Angeboten');e('list').replaceChildren();
+ if(!rows.length)e('list').append(node('p','Keine passenden Angebote. Filter oder Suche ändern.','muted'));
+ for(const x of rows){let b=node('button','',x===cur?'active':'');b.append(node('span',title(x)),node('span',money(x.v.preis_eur)),node('small',[date(x),x.v.baujahr,x.v.ort,x.test?'Test':''].filter(Boolean).join(' · ')),node('span',x.state,'pill s'+states.indexOf(x.state)));b.onclick=()=>{if(!busy&&ok()){put('msg','');show(x);if(innerWidth<900)e('panel').scrollIntoView()}};e('list').append(b)}
+ if(!dirty()&&cur!==rows[0]&&!rows.includes(cur)){detail(rows[0]);list()}
+}
+function show(x){detail(x);put('updated','Hamburg & Talkau · '+data.filter(a=>a.test).length+' Testangebote im Datenbestand');list()}
+function detail(x){
+ cur=x;e('panel').hidden=!x;if(!x)return;
+ put('meta',[x.test?'TESTANGEBOT':'ANGEBOT',date(x),x.v.baujahr,x.v.km?x.v.km.toLocaleString('de-DE')+' km':'',x.v.ort].filter(Boolean).join(' · '));put('title',title(x));put('sender',x.email);put('info',x.details||'Bewertung ausstehend');
+ const photos=(x.details||'').split('Fotoprüfung:')[1]?.split('FIN im Text')[0]?.trim();
+ put('photos',(photos||'Keine Fotohinweise vorhanden.')+'\n\nOriginalanhänge gegebenenfalls im Ankauf-Postfach prüfen.');
+ e('note').value=x.note;e('state').value=x.state;e('prices').replaceChildren();
+ for(const [k,v] of [['Wunschpreis'+(x.v.netto===true?' netto':x.v.netto===false?' brutto':''),money(x.v.preis_eur)],['Einkaufsgrenze',x.lo?money(x.lo)+' – '+money(x.hi):'Offen'],['Verkauf geschätzt',money(x.sale)],['Nach 1.500 € Transport',money(x.sale&&x.v.netto&&x.v.preis_eur?x.sale-x.v.preis_eur-1500:null)]]){let d=node('div','');d.append(node('small',k),v);e('prices').append(d)}
+ put('hint',x.sale?'Differenz zum Netto-Wunschpreis nach Transport, vor Reparaturen und weiteren Kosten.':'Für eine belastbare Kalkulation fehlen Fahrzeugdaten oder Vergleichspreise.');
+}
+e('all').onclick=()=>apply('Alle');e('work').onclick=()=>apply('In Prüfung');e('later').onclick=()=>apply('Zurückgestellt');
+for(let id of ['filter','real','sort'])e(id).onchange=list;
 async function load(save=false){if(busy||!save&&!ok())return;busy=true;for(let k of ['save','state','note'])e(k).disabled=true;put('msg',save?'Speichern …':'Laden …');try{let r=await fetch(base+'/rest/v1/rpc/waw_team_board',{method:'POST',headers:{'Content-Type':'application/json',apikey:key,Authorization:'Bearer '+token},body:JSON.stringify(save?{p_id:cur.id,p_state:e('state').value,p_note:e('note').value}:{})});if(!r.ok){if(r.status===401||r.status===403){e('board').hidden=true;e('login').hidden=false;put('err','Sitzung abgelaufen oder keine Freigabe. Bitte erneut anmelden.')}throw Error();}let a=await r.json();if(!Array.isArray(a))throw Error();data=a;show(data.find(x=>x.id===cur?.id)||data[0]);put('msg',save?'Prüfung gespeichert.':data.length?'':'Noch keine Angebote.')}catch{put('msg',save?'Nicht gespeichert. Bitte Notiz sichern und aktualisieren.':'Angebote konnten nicht geladen werden. Bitte aktualisieren.')}finally{busy=false;for(let k of ['save','state','note'])e(k).disabled=false}}
 e('q').oninput=list;e('reload').onclick=()=>load();e('save').onclick=()=>load(true);
 const base='https://rbetonqjtensdqurkyga.supabase.co',key='KEY_PLACEHOLDER';
 let token='';
 e('login').onsubmit=async ev=>{ev.preventDefault();put('err','Anmeldung läuft …');try{
 const r=await fetch(base+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:key,'Content-Type':'application/json'},body:JSON.stringify({email:e('email').value.trim(),password:e('pw').value})});
-if(!r.ok)throw Error();token=(await r.json()).access_token;if(!token)throw Error();
+if(!r.ok)throw Error();data=[];show();token=(await r.json()).access_token;if(!token)throw Error();
 e('login').hidden=true;e('board').hidden=false;put('err','');await load()
 }catch{put('err','Anmeldung fehlgeschlagen.')}finally{e('pw').value=''}};
-e('logout').onclick=async()=>{if(!ok())return;e('board').hidden=true;try{await fetch(base+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token}})}finally{location.reload()}}
+e('logout').onclick=async()=>{if(!ok())return;cur=null;e('board').hidden=true;try{await fetch(base+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token}})}finally{location.reload()}}
 </script></html>
