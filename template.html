@@ -188,7 +188,9 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 <datalist id=rStates><option value="Baden-Württemberg"></option><option value="Bayern"></option><option value="Berlin"></option><option value="Brandenburg"></option><option value="Bremen"></option><option value="Hamburg"></option><option value="Hessen"></option><option value="Mecklenburg-Vorpommern"></option><option value="Niedersachsen"></option><option value="Nordrhein-Westfalen"></option><option value="Rheinland-Pfalz"></option><option value="Saarland"></option><option value="Sachsen"></option><option value="Sachsen-Anhalt"></option><option value="Schleswig-Holstein"></option><option value="Thüringen"></option></datalist><label>Maximale Trefferzahl<input id=rQty type=number min=1 max=500 step=1 required value=20></label>
 <button class=primary id=rDraft>Entwurf speichern</button>
 <p class=muted>Erst nach separater Bestätigung entstehen mögliche Kosten. Keine E-Mails an Firmen.</p>
-<details id=rRepeat><summary>Wiederkehrende Suche</summary><small>Branche und Trefferzahl wie oben. Maximal ein Lauf pro ausgewähltem Tag.</small>
+<details id=rRepeat><summary>Wiederkehrende Suche</summary><small>Trefferzahl wie oben. Pro ausgewähltem Tag höchstens eine Branche in einem Zielgebiet.</small>
+<label>Branchen für den Zeitplan<select id=rRotation><option value=all>Alle aktiven Branchen im Wechsel</option><option value=fixed>Nur die oben ausgewählte Branche</option></select></label>
+<small id=rRotationNote></small>
 <label>Suchgebiet für den Zeitplan<select id=rGeo><option value=world>Weltweit + alle 16 Bundesländer</option><option value=states>Nur die 16 Bundesländer</option><option value=fixed>Festes Land und Region wie oben</option></select></label>
 <small id=rGeoHint></small>
 <div class=flex><label><input id=rd0 type=checkbox checked> Mo</label><label><input id=rd1 type=checkbox checked> Di</label><label><input id=rd2 type=checkbox checked> Mi</label><label><input id=rd3 type=checkbox checked> Do</label><label><input id=rd4 type=checkbox checked> Fr</label><label><input id=rd5 type=checkbox > Sa</label><label><input id=rd6 type=checkbox > So</label></div>
@@ -527,7 +529,12 @@ function sectors(){
 const rDays=['Mo','Di','Mi','Do','Fr','Sa','So'];
 let rEditing=null;
 const geoLabel=s=>s.geo_mode==='world'?'Weltweit + 16 Bundesländer':s.geo_mode==='states'?'16 Bundesländer':[s.country,s.region].filter(Boolean).join(' · ');
+function rotationHint(){
+ put('rRotationNote',e('rRotation').value==='all'?'Die Auswahl oben gilt nur für Einzelaufträge. Noch nicht durchsuchte Kombinationen aus Branche und Gebiet haben Vorrang.':'Die ausgewählte Branche bleibt für alle Läufe gleich.')
+}
+e('rRotation').onchange=rotationHint;
 function geoHint(){
+ rotationHint();
  const mode=e('rGeo').value;
  put('rGeoHint',mode==='world'?'Abwechselnd ein Bundesland und ein Auslandsziel. Die Ortsangaben oben gelten nur für Einzelaufträge. Außerhalb des deutschen Sprachraums wird auf Englisch gesucht.':mode==='states'?'Pro Lauf ein Bundesland. Nach Thüringen beginnt die Runde erneut. Die Ortsangaben oben gelten nur für Einzelaufträge.':'Jeder Lauf nutzt das oben ausgewählte Land und die Region.')
 }
@@ -537,11 +544,11 @@ function rEstimate(){
  put('rEstimate',q>0&&n>0?'Budget für höchstens '+n+' Läufe im Monat.':'Budget für mindestens einen vollständigen Lauf erforderlich.')
 }
 function rEdit(s){
- rEditing=s;e("rGeo").value=s?s.geo_mode:"world";geoHint();
- for(const id of ['rSearch','rSector','rCountry','rRegion','rDraft','rGeo'])e(id).disabled=!!s;
+ rEditing=s;e('rRotation').value=s&&s.industry_id!=null?'fixed':'all';e("rGeo").value=s?s.geo_mode:"world";geoHint();
+ for(const id of ['rSearch','rSector','rCountry','rRegion','rDraft','rGeo','rRotation'])e(id).disabled=!!s;
  e('rReset').hidden=!s;put('rSchedule',s?'Änderungen speichern':'Zeitplan pausiert speichern');
  if(s){
- e('rSearch').value='';sectors();e('rSector').value=String(s.industry_id);e('rCountry').value=s.country;e('rRegion').value=s.region;e('rQty').value=s.qty;e('rRepeat').open=true
+ e('rSearch').value='';sectors();e('rSector').value=s.industry_id==null?'':String(s.industry_id);e('rCountry').value=s.country;e('rRegion').value=s.region;e('rQty').value=s.qty;e('rRepeat').open=true
  }
  e('rAt').value=s?s.at_time.slice(0,5):'06:00';e('rUsd').value=s?s.usd:20;e('rChecks').value=s?s.checks:200;
  rDays.forEach((_,i)=>e('rd'+i).checked=s?s.days.includes(i+1):i<5);
@@ -551,9 +558,10 @@ for(const id of ['rChecks','rQty','rUsd'])e(id).oninput=rEstimate;
 e('rReset').onclick=()=>rEdit(null);
 e('rSchedule').onclick=()=>{
  const days=rDays.flatMap((_,i)=>e('rd'+i).checked?[i+1]:[]);
- if(!researchData||!e('rSector').value||!e('rCountry').value||!days.length||!['rQty','rAt','rUsd','rChecks'].every(id=>e(id).reportValidity())||+e('rChecks').value<+e('rQty').value){put('rInfo','Branche, Wochentage, Uhrzeit und Budget für mindestens einen Lauf prüfen.');return}
+ const rotating=e('rRotation').value==='all';
+ if(!researchData||(!rotating&&!e('rSector').value)||!e('rCountry').value||!days.length||!['rQty','rAt','rUsd','rChecks'].every(id=>e(id).reportValidity())||+e('rChecks').value<+e('rQty').value){put('rInfo','Branche, Wochentage, Uhrzeit und Budget für mindestens einen Lauf prüfen.');return}
  const mode=e('rGeo').value||'world';
- researchCall(rEditing?'edit_schedule':'schedule',{mode,industry:e('rSector').value,country:mode==='fixed'?e('rCountry').value:'DE',region:mode==='fixed'?e('rRegion').value.trim():'',qty:+e('rQty').value,days,time:e('rAt').value,usd:+e('rUsd').value,checks:+e('rChecks').value,id:rEditing?.id,rev:rEditing?.revision})
+ researchCall(rEditing?'edit_schedule':'schedule',{mode,industry:rotating?'all':e('rSector').value,country:mode==='fixed'?e('rCountry').value:'DE',region:mode==='fixed'?e('rRegion').value.trim():'',qty:+e('rQty').value,days,time:e('rAt').value,usd:+e('rUsd').value,checks:+e('rChecks').value,id:rEditing?.id,rev:rEditing?.revision})
 };
 function renderSchedules(){
  const box=e('rPlans');box.replaceChildren();const plans=researchData.schedules||[];
@@ -562,6 +570,10 @@ function renderSchedules(){
  const card=node('div',''),bar=node('div','','bar'),left=Math.max(0,Math.min(Math.floor((s.usd-s.spent)/2),Math.floor((s.checks-s.reserved)/s.qty)));
  bar.append(node('h3',s.name),node('span',!s.enabled?'Pausiert':!s.available?'Nicht verfügbar':!left?'Monatslimit':'Aktiv','pill '+(s.enabled&&left&&s.available?'s2':'s1')));
  card.append(bar,node('small',[geoLabel(s),'bis '+s.qty+' Treffer'].filter(Boolean).join(' · ')),node('strong',s.days.map(n=>rDays[n-1]).join(', ')+' ab '+s.at_time.slice(0,5)+' Uhr'));
+ if(s.industry_id===null){
+ card.append(node('small',s.progress+' von '+s.total+' Branchen mit abgeschlossenem Lauf in diesem Zeitplan'));
+ if(s.next_industry)card.append(node('strong','Nächste Branche · '+s.next_industry))
+ }
  if(s.next_code)card.append(node('small','Nächstes Ziel · '+[s.next_area,researchData.countries.find(c=>c.code===s.next_code)?.name||s.next_code].filter(Boolean).join(', ')));
  if(s.enabled&&s.available&&s.due)card.append(node('small','Nächster Termin ab '+stamp(s.due)+' · Berlin'));
  const meter=node('progress','');meter.max=1;meter.value=Math.max(s.spent/s.usd,s.reserved/s.checks);
