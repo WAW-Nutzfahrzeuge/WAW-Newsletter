@@ -52,7 +52,13 @@ body:has(#login:not([hidden])){min-height:100svh;display:grid;place-items:center
 #err:not(:empty){background:#263542;color:#fff}
 @keyframes enter{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
 @media(max-width:720px){body:has(#login:not([hidden])){padding:14px}#login{grid-template-columns:1fr;max-width:440px}.brand{padding:26px}.brand strong{font-size:29px}.brand svg{position:absolute;width:175px;right:3%;bottom:0;opacity:.38;z-index:-1}.brand footer{display:none}.access{padding:28px}.access h1{margin-bottom:20px}}
-@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;transform:none!important}}</style>
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;transform:none!important}}#thumbs{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+#thumbs button{width:calc(25% - 6px);padding:0;overflow:hidden;background:#132435}
+#thumbs canvas{width:100%;aspect-ratio:4/3;display:block;object-fit:cover}
+dialog{background:#101f2c;color:white;border:0;border-radius:16px;max-width:94vw;padding:16px}
+dialog::backdrop{background:#07101bd9}dialog canvas{display:block;max-height:70vh;max-width:82vw;margin:auto}
+dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12px}
+</style>
 <form id=login>
 <div class="brand"><div><strong>W.A.W.</strong><small>Nutzfahrzeuge</small></div>
 <svg aria-hidden="true" viewBox="0 0 500 235" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
@@ -76,7 +82,7 @@ body:has(#login:not([hidden])){min-height:100svh;display:grid;place-items:center
 <label>Interne Notiz<textarea id=note rows=3 maxlength=3000 placeholder="Zustand, Preis und nächste Schritte"></textarea></label>
 <div class=flex><select id=state aria-label="Prüfstatus"><option>Offen</option><option>In Prüfung</option><option>Geprüft</option><option>Zurückgestellt</option></select><button id=save class=primary>Prüfung speichern</button></div>
 <p class=muted>Nur intern. Beim Speichern wird keine Nachricht versendet.</p>
-<details><summary>Fotohinweise</summary><pre id=photos></pre></details><details open><summary>Bewertung und Vergleichsangebote</summary><pre id=info></pre></details></article></div></main></div>
+<div id=thumbs></div><dialog id=viewer aria-label="Fahrzeugfotos"><div class=bar><button id=prev aria-label="Vorheriges Foto">←</button><span id=pos></span><button id=next aria-label="Nächstes Foto">→</button><button id=closePic>Schließen</button></div><div id=big></div></dialog><details><summary>Fotohinweise</summary><pre id=photos></pre></details><details open><summary>Bewertung und Vergleichsangebote</summary><pre id=info></pre></details></article></div></main></div>
 <script>
 const e=id=>document.getElementById(id),put=(id,v)=>e(id).textContent=v,money=v=>v==null?'Offen':Number(v).toLocaleString('de-DE')+' €',title=x=>[x.v.marke,x.v.modell].filter(Boolean).join(' ')||'Fahrzeug',date=x=>new Date(x.date).toLocaleDateString('de-DE');
 let data=[],cur,busy=false;
@@ -102,7 +108,7 @@ function list(){
 }
 function show(x){detail(x);put('updated','Hamburg & Talkau · '+data.filter(a=>a.test).length+' Testangebote im Datenbestand');list()}
 function detail(x){
- cur=x;e('panel').hidden=!x;if(!x)return;
+ cur=x;gallery(x);e('panel').hidden=!x;if(!x)return;
  put('meta',[x.test?'TESTANGEBOT':'ANGEBOT',date(x),x.v.baujahr,x.v.km?x.v.km.toLocaleString('de-DE')+' km':'',x.v.ort].filter(Boolean).join(' · '));put('title',title(x));put('sender',x.email);put('info',x.details||'Bewertung ausstehend');
  const photos=(x.details||'').split('Fotoprüfung:')[1]?.split('FIN im Text')[0]?.trim();
  put('photos',(photos||'Keine Fotohinweise vorhanden.')+'\n\nOriginalanhänge gegebenenfalls im Ankauf-Postfach prüfen.');
@@ -112,7 +118,44 @@ function detail(x){
 }
 e('all').onclick=()=>apply('Alle');e('work').onclick=()=>apply('In Prüfung');e('later').onclick=()=>apply('Zurückgestellt');
 for(let id of ['filter','real','sort'])e(id).onchange=list;
-async function load(save=false){if(busy||!save&&!ok())return;busy=true;for(let k of ['save','state','note'])e(k).disabled=true;put('msg',save?'Speichern …':'Laden …');try{let r=await fetch(base+'/rest/v1/rpc/waw_team_board',{method:'POST',headers:{'Content-Type':'application/json',apikey:key,Authorization:'Bearer '+token},body:JSON.stringify(save?{p_id:cur.id,p_state:e('state').value,p_note:e('note').value}:{})});if(!r.ok){if(r.status===401||r.status===403){e('board').hidden=true;e('login').hidden=false;put('err','Sitzung abgelaufen oder keine Freigabe. Bitte erneut anmelden.')}throw Error();}let a=await r.json();if(!Array.isArray(a))throw Error();data=a;show(data.find(x=>x.id===cur?.id)||data[0]);put('msg',save?'Prüfung gespeichert.':data.length?'':'Noch keine Angebote.')}catch{put('msg',save?'Nicht gespeichert. Bitte Notiz sichern und aktualisieren.':'Angebote konnten nicht geladen werden. Bitte aktualisieren.')}finally{busy=false;for(let k of ['save','state','note'])e(k).disabled=false}}
+let pictureRequest=0;
+function resetPhotos(){
+ pictureRequest++;
+ e('thumbs').replaceChildren();e('big').replaceChildren();
+ if(e('viewer').open)e('viewer').close();
+ e('prev').onclick=e('next').onclick=null;
+}
+async function gallery(x){
+ resetPhotos();
+ if(!x||!document.querySelector('#login')||e('board').hidden)return;
+ const seq=pictureRequest;
+ try{
+ const res=await fetch(base+'/rest/v1/rpc/waw_portal_fotos',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({p_id:x.id})});
+ if(!res.ok)throw Error();
+ const pics=await res.json(),canvases=[];
+ for(const raw of pics){
+ if(seq!==pictureRequest)return;
+ const bitmap=await createImageBitmap(new Blob([Uint8Array.from(atob(raw),c=>c.charCodeAt(0))],{type:'image/jpeg'}));
+ const canvas=node('canvas','');
+ canvas.width=bitmap.width;canvas.height=bitmap.height;canvas.getContext('2d').drawImage(bitmap,0,0);bitmap.close();canvases.push(canvas);
+ }
+ if(seq!==pictureRequest)return;
+ if(!canvases.length){put('thumbs','Keine Vorschaubilder verfügbar.');return}
+ let current=0;
+ function openPic(i){
+ current=(i+canvases.length)%canvases.length;
+ const src=canvases[current],copy=src.cloneNode();
+ copy.getContext('2d').drawImage(src,0,0);e('big').replaceChildren(copy);
+ put('pos',(current+1)+' / '+canvases.length);
+ if(!e('viewer').open)e('viewer').showModal()
+ }
+ canvases.forEach((canvas,i)=>{const b=node('button','');b.setAttribute('aria-label','Fahrzeugfoto '+(i+1)+' vergrößern');b.append(canvas);b.onclick=()=>openPic(i);e('thumbs').append(b)});
+ e('prev').onclick=()=>openPic(current-1);e('next').onclick=()=>openPic(current+1);
+ }catch{if(seq===pictureRequest)put('thumbs','Bilder konnten nicht geladen werden.')}
+}
+e('viewer').onkeydown=ev=>{if(ev.key==='ArrowRight')e('next').click();if(ev.key==='ArrowLeft')e('prev').click()};
+e('closePic').onclick=()=>e('viewer').close();
+async function load(save=false){if(busy||!save&&!ok())return;busy=true;for(let k of ['save','state','note'])e(k).disabled=true;put('msg',save?'Speichern …':'Laden …');try{let r=await fetch(base+'/rest/v1/rpc/waw_team_board',{method:'POST',headers:{'Content-Type':'application/json',apikey:key,Authorization:'Bearer '+token},body:JSON.stringify(save?{p_id:cur.id,p_state:e('state').value,p_note:e('note').value}:{})});if(!r.ok){if(r.status===401||r.status===403){resetPhotos();e('board').hidden=true;e('login').hidden=false;put('err','Sitzung abgelaufen oder keine Freigabe. Bitte erneut anmelden.')}throw Error();}let a=await r.json();if(!Array.isArray(a))throw Error();data=a;show(data.find(x=>x.id===cur?.id)||data[0]);put('msg',save?'Prüfung gespeichert.':data.length?'':'Noch keine Angebote.')}catch{put('msg',save?'Nicht gespeichert. Bitte Notiz sichern und aktualisieren.':'Angebote konnten nicht geladen werden. Bitte aktualisieren.')}finally{busy=false;for(let k of ['save','state','note'])e(k).disabled=false}}
 e('q').oninput=list;e('reload').onclick=()=>load();e('save').onclick=()=>load(true);
 const base='https://rbetonqjtensdqurkyga.supabase.co',key='KEY_PLACEHOLDER';
 let token='';
@@ -121,5 +164,5 @@ const r=await fetch(base+'/auth/v1/token?grant_type=password',{method:'POST',hea
 if(!r.ok)throw Error();data=[];show();token=(await r.json()).access_token;if(!token)throw Error();
 e('login').hidden=true;e('board').hidden=false;put('err','');await load()
 }catch{put('err','Anmeldung fehlgeschlagen.')}finally{e('pw').value=''}};
-e('logout').onclick=async()=>{if(!ok())return;cur=null;e('board').hidden=true;try{await fetch(base+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token}})}finally{location.reload()}}
+e('logout').onclick=async()=>{if(!ok())return;cur=null;resetPhotos();e('board').hidden=true;try{await fetch(base+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token}})}finally{location.reload()}}
 </script></html>
