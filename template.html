@@ -72,7 +72,7 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 #record .facts div{display:grid;align-content:start}
 #record .disclaimer{margin-bottom:16px;color:#536879;font-size:13px}
 @media(max-width:600px){#record .cap,#record .paper{padding:14px}#record button{font-size:13px;padding:8px}#record .facts{grid-template-columns:1fr 1fr}}
-#nTabs{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:18px 0}
+#nTabs{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin:18px 0}
 #nTabs button{text-align:left;padding:15px 20px}
 #nTabs strong{display:block;font-size:23px}
 #nTabs button.on{background:#18344b;color:#fff}
@@ -101,6 +101,12 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 #cDialog label,#cDialog small,#cDialog a{display:block;color:#b9dbe6;margin:12px 0}
 #cDialog input,#cDialog textarea{width:100%;margin-top:6px;color:white;background:#0b1926;border:1px solid #476073;padding:12px;border-radius:10px}
 #cBlock{color:#ffb6ab;background:#422633}#cError{color:#ffb6ab}
+#nRows .delivery{padding:18px;border-top:1px solid #d6e2eb}
+#nRows .delivery input{width:auto;max-width:100%;margin:5px 0}
+#nRows .delivery input[type=checkbox]{accent-color:#126d70;width:17px;height:17px;vertical-align:middle}
+.delivery label{font-size:13px}.delivery .flex{margin:12px 0}.delivery .stop{background:#982f3f;color:white}.delivery .stop:hover{background:#741d30}
+.delivery .summary{padding:12px;background:#edf5f7;border-radius:10px;line-height:1.75;color:#17374e}
+@media(max-width:980px){#nTabs{grid-template-columns:repeat(2,1fr)}}
 </style>
 <form id=login>
 <div class="brand"><div><strong>W.A.W.</strong><small>Nutzfahrzeuge</small></div>
@@ -338,11 +344,47 @@ async function blockAction(op,r){
  if(desk&&modeN==='blocks'&&!e('nAlert').textContent)put('nAlert',op==='dismiss'?'Prüfung abgeschlossen.':'Sperre gespeichert.')
  }catch{if(seq===epoch)put('nAlert','Speichern fehlgeschlagen. Adresse prüfen und neu laden.')}finally{if(seq===epoch)nBusy=false}
 }
+let deliverySeq=0;
+async function deliveryCall(p={op:'list'}){
+ const seq=++deliverySeq,session=epoch;
+ const active=()=>session===epoch&&seq===deliverySeq&&modeN==='delivery'&&desk;
+ put('nAlert',p.op==='list'?'Versandregeln werden geladen …':'Änderung wird gespeichert …');
+ try{
+ const res=await fetch(base+'/rest/v1/rpc/waw_delivery',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({p})});
+ const data=await res.json();if(!active())return;
+ if(!res.ok){put('nAlert',({window:'Wochentag auswählen und Endzeit nach der Startzeit setzen.',disabled:'Versand ist zentral gesperrt.',stale:'Die Einstellungen wurden geändert. Bitte aktualisieren.'})[data.message]||'Aktion fehlgeschlagen. Bitte Status aktualisieren.');return}
+ renderDelivery(data);
+ put('nAlert',({list:'',save:'Regeln gespeichert.',stop:'Not-Aus aktiv. Neue Versandvorgänge sind gesperrt.',pause:'Kampagne pausiert.',start:'Kampagne aktiviert.'})[p.op])
+ }catch{if(active())put('nAlert','Status unklar. Bitte aktualisieren und erneut prüfen.')}
+}
+function renderDelivery(data){
+ const box=e('nRows');box.replaceChildren();
+ const top=node('section','','delivery'),bar=node('div','','bar'),stop=node('button','Not-Aus','stop');
+ stop.onclick=()=>deliveryCall({op:'stop'});
+ bar.append(node('strong',data.enabled?'Zentraler Versand eingeschaltet':'Versand zentral gesperrt'),stop);
+ top.append(bar,node('p','Beide Pilotkampagnen zusammen dürfen höchstens eine Mail pro Tag versenden. Höhere Planwerte heben diese Grenze nicht auf.','summary'),node('small','Not-Aus pausiert aktive Kampagnen. Bereits an Outlook übergebene Nachrichten lassen sich hier nicht zurückholen. Änderungen vor dem Wechsel speichern.'));
+ box.append(top);
+ for(const c of data.campaigns){
+ const form=node('form','','delivery'),fields=node('div','','flex'),days=node('div','','flex'),buttons=node('div','','flex'),x=c.stats;
+ form.append(node('strong',c.name),node('p',(({active:'Aktiv',draft:'Entwurf',paused:'Pausiert'})[c.state]||c.state)+' · '+c.window+' · Tageslimit '+c.limit),node('p','Heute gesendet '+x.today+' · Insgesamt gesendet '+x.sent+' · Geplant '+x.waiting+' · In Arbeit '+x.running+' · Fehler '+x.failed+' · Übersprungen oder abgebrochen '+x.skipped,'summary'));
+ function field(label,type,value,max){
+ const l=node('label',label),i=node('input','');i.type=type;i.required=true;i.value=value;if(max){i.min=1;i.max=max;i.step=1}l.append(node('br',''),i);fields.append(l);return i
+ }
+ const cap=field('Tageslimit (Plan)','number',c.cap,10000),from=field('Von','time',c.start),until=field('Bis','time',c.end),gap=field('Abstand in Minuten','number',c.gap,1440);
+ const checks=['Mo','Di','Mi','Do','Fr','Sa','So'].map((day,k)=>{const label=node('label',''),i=node('input','');i.type='checkbox';i.checked=c.days.includes(k+1);label.append(i,' '+day);days.append(label);return i});
+ const save=node('button','Regeln speichern','primary'),toggle=node('button',c.state==='active'?'Pausieren':'Starten');
+ toggle.type='button';toggle.disabled=c.state!=='active'&&!data.enabled;
+ toggle.onclick=()=>{if(c.state==='active'||confirm('Kampagne mit den gespeicherten Regeln aktivieren?'))deliveryCall({op:c.state==='active'?'pause':'start',id:c.id,rev:c.rev})};
+ form.onsubmit=ev=>{ev.preventDefault();deliveryCall({op:'save',id:c.id,rev:c.rev,cap:Number(cap.value),gap:Number(gap.value),start:from.value,end:until.value,days:checks.flatMap((v,k)=>v.checked?[k+1]:[])})};
+ buttons.append(save,toggle);form.append(fields,days,buttons);box.append(form)
+ }
+}
 function nList(){
  const box=e('nRows'),tab=e('nTabs');box.replaceChildren();tab.replaceChildren();
- for(const [k,name] of Object.entries({plans:'Arbeitsfassungen',templates:'Kampagnenvorlagen',industries:'Branchen & Texte',contacts:'Kontakte',blocks:'Sperrliste'})){
- const b=node('button',name,k===modeN?'on':'');b.append(node('strong',desk[k].length));b.onclick=()=>nSwitch(k);tab.append(b)}
- e('nIndustry').hidden=modeN==='blocks';
+ for(const [k,name] of Object.entries({plans:'Arbeitsfassungen',templates:'Kampagnenvorlagen',industries:'Branchen & Texte',contacts:'Kontakte',blocks:'Sperrliste',delivery:'Versandsteuerung'})){
+ const b=node('button',name,k===modeN?'on':'');if(k!=='delivery')b.append(node('strong',desk[k].length));b.onclick=()=>nSwitch(k);tab.append(b)}
+ e('nFind').hidden=modeN==='delivery';e('nIndustry').hidden=modeN==='blocks'||modeN==='delivery';
+ if(modeN==='delivery'){e('cFilter').hidden=true;put('nCount','Zeitzone Europe/Berlin');deliveryCall();return}
  if(modeN==='blocks'){e('cFilter').hidden=true;renderBlocks(box);return}
  const id=e('nIndustry').value,q=e('nFind').value.trim().toLowerCase();
  e("cFilter").hidden=modeN!=="contacts";const cf=e("cFilter").value;
