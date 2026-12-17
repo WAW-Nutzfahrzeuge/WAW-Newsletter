@@ -72,7 +72,7 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 #record .facts div{display:grid;align-content:start}
 #record .disclaimer{margin-bottom:16px;color:#536879;font-size:13px}
 @media(max-width:600px){#record .cap,#record .paper{padding:14px}#record button{font-size:13px;padding:8px}#record .facts{grid-template-columns:1fr 1fr}}
-#nTabs{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:18px 0}
+#nTabs{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:18px 0}
 #nTabs button{text-align:left;padding:15px 20px}
 #nTabs strong{display:block;font-size:23px}
 #nTabs button.on{background:#18344b;color:#fff}
@@ -308,10 +308,42 @@ function populate(){
 }
 function branchText(id){const i=sectorMap.get(id);return i?.active?desk.catalog?.find(t=>t.code===i.branch_code):null}
 function useBranch(id){const t=branchText(id);if(t)editPlan({...t,name:sector(id).slice(0,148),industry_id:id,branch_code:t.code},true)}
+function renderBlocks(box){
+ const q=e('nFind').value.trim().toLowerCase(),rows=desk.blocks.filter(x=>[x.name,x.email,x.domain,x.subject].join(' ').toLowerCase().includes(q));
+ put('nCount',rows.length+' Treffer · '+rows.filter(x=>x.pending).length+' offen');
+ const form=node('form','','flex filters'),mail=node('input',''),btn=node('button','Adresse sperren','primary');
+ mail.type='email';mail.placeholder='E-Mail-Adresse';mail.required=true;mail.maxLength=254;
+ form.append(mail,btn);box.append(form);
+ form.onsubmit=ev=>{ev.preventDefault();blockAction('add',{email:mail.value.trim()})};
+ if(!rows.length)box.append(node('p','Keine passenden Sperren oder Prüffälle.','filters'));
+ for(const r of rows){
+ const line=node('div',''),name=node('div',''),actions=node('div','','flex');
+ name.append(node('strong',r.email||r.domain||'Empfänger nicht zugeordnet'),node('small',r.name==='manual_block'?'Manuelle Sperre':r.name));
+ if(r.pending){
+ if(r.subject)name.append(node('small',r.subject));
+ if(r.email){const b=node('button','Sperren');b.onclick=()=>blockAction('confirm',r);actions.append(b)}
+ const clear=node('button','Ohne Sperre abschließen');clear.onclick=()=>blockAction('dismiss',r);actions.append(clear)
+ }
+ line.append(name,node('small',stamp(r.at_time)),node('span',r.pending?'Im Postfach prüfen':'Gesperrt'),actions);box.append(line)
+ }
+}
+async function blockAction(op,r){
+ if(nBusy||!confirm(op==='dismiss'?'Nach Prüfung im Postfach ohne neue Sperre abschließen? Bestehende Sperren bleiben erhalten.':r.email+' dauerhaft für Anschreiben sperren?'))return;
+ const seq=++epoch;nBusy=true;put('nAlert','Speichern …');
+ try{
+ const res=await fetch(base+'/rest/v1/rpc/waw_block_manage',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({p:{op,id:r.id,email:r.email}})});
+ if(seq!==epoch)return;
+ if(!res.ok)throw Error();
+ nBusy=false;await requestNews();
+ if(desk&&modeN==='blocks'&&!e('nAlert').textContent)put('nAlert',op==='dismiss'?'Prüfung abgeschlossen.':'Sperre gespeichert.')
+ }catch{if(seq===epoch)put('nAlert','Speichern fehlgeschlagen. Adresse prüfen und neu laden.')}finally{if(seq===epoch)nBusy=false}
+}
 function nList(){
  const box=e('nRows'),tab=e('nTabs');box.replaceChildren();tab.replaceChildren();
- for(const [k,name] of Object.entries({plans:'Arbeitsfassungen',templates:'Kampagnenvorlagen',industries:'Branchen & Texte',contacts:'Kontakte'})){
+ for(const [k,name] of Object.entries({plans:'Arbeitsfassungen',templates:'Kampagnenvorlagen',industries:'Branchen & Texte',contacts:'Kontakte',blocks:'Sperrliste'})){
  const b=node('button',name,k===modeN?'on':'');b.append(node('strong',desk[k].length));b.onclick=()=>nSwitch(k);tab.append(b)}
+ e('nIndustry').hidden=modeN==='blocks';
+ if(modeN==='blocks'){e('cFilter').hidden=true;renderBlocks(box);return}
  const id=e('nIndustry').value,q=e('nFind').value.trim().toLowerCase();
  e("cFilter").hidden=modeN!=="contacts";const cf=e("cFilter").value;
  const rows=desk[modeN].filter(r=>(modeN!=="contacts"||!cf||cf===(r.blocked?"blocked":r.reviewed?"done":"open")||(cf==="ready"&&!r.blocked&&!r.reviewed&&r.validation==="valid"))&&(!id||(modeN==='industries'?r.id:r.industry_id)===id)&&[r.name,r.email,r.city,r.group,modeN==='industries'?branchText(r.id)?.label:'',r.subject,r.stage,sector(r.industry_id)].join(' ').toLowerCase().includes(q));
@@ -363,7 +395,7 @@ async function requestNews(plan){
  const r=await fetch(base+'/rest/v1/rpc/waw_newsdesk',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(plan?{p_plan:plan}:{})});
  const data=await r.json();if(seq!==epoch)return;
  if(!r.ok){put('nAlert',data.message==='stale'?'Diese Fassung wurde zwischenzeitlich geändert. Text kopieren und neu laden.':'Zugriff oder Speicherung fehlgeschlagen. Bitte Anmeldung prüfen.');return}
- desk={catalog:data.catalog||[],plans:data.plans||[],industries:data.industries||[],contacts:data.contacts||[],templates:data.templates||[]};
+ desk={blocks:data.blocks||[],catalog:data.catalog||[],plans:data.plans||[],industries:data.industries||[],contacts:data.contacts||[],templates:data.templates||[]};
  editing=null;populate();nBusy=false;if(pendingSector){nSwitch('contacts',pendingSector);pendingSector=null}else nSwitch(plan?'plans':modeN);put('nAlert',plan?'Arbeitsfassung gespeichert. Keine E-Mail verschickt.':'')
  }catch{if(seq===epoch)put('nAlert','Verbindung fehlgeschlagen. Bitte Eingaben sichern und aktualisieren.')}
  finally{if(seq===epoch){nBusy=false;e('nSave').disabled=false;nFields.forEach(k=>e(k).disabled=false);e('nSector').disabled=!!(editing?.source_template||editing?.branch_code)}}
