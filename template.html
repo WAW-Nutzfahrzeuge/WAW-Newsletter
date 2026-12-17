@@ -88,7 +88,15 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 #nTarget{border-bottom:1px solid #cdd9e0;padding-bottom:16px;margin-bottom:16px}
 .nColumns label{display:block;font-size:14px;margin-bottom:14px;flex:1}
 .nColumns input,.nColumns select,.nColumns textarea{display:block;width:100%;margin-top:5px;font-size:15px}
-@media(max-width:760px){#nTabs{grid-template-columns:1fr 1fr}#nRows>div{grid-template-columns:1fr 1fr;padding:12px;font-size:13px}.nColumns{grid-template-columns:1fr}#nTabs button{padding:10px}#nRows button{justify-self:start}}</style>
+@media(max-width:760px){#nTabs{grid-template-columns:1fr 1fr}#nRows>div{grid-template-columns:1fr 1fr;padding:12px;font-size:13px}.nColumns{grid-template-columns:1fr}#nTabs button{padding:10px}#nRows button{justify-self:start}}#rLayout{display:grid;grid-template-columns:minmax(290px,1fr) 2fr;gap:20px;align-items:start}
+#rLayout section{padding:22px}#rLayout label{display:block;color:#435d6e;font-size:14px;margin:12px 0}
+#rLayout input,#rLayout select,#rDraft{display:block;width:100%;margin-top:5px}
+#rInfo:not(:empty){border-radius:8px;background:#fff2d6;padding:12px;margin-bottom:16px}
+#rJobs{max-height:70vh;overflow:auto}#rJobs>div{border:1px solid #dfe7ed;border-radius:12px;margin:0 0 14px;padding:18px}
+#rJobs .bar{margin-bottom:8px}#rJobs small{display:block;margin:10px 0}
+#rJobs .measure{background:#f2f6f9;padding:12px;border-radius:8px;margin:10px 0;font-size:14px}
+#rJobs button{margin:4px 8px 0 0}#rJobs h3{margin:0;overflow-wrap:anywhere}
+@media(max-width:850px){#rLayout{grid-template-columns:1fr}#rLayout section{padding:14px}}</style>
 <form id=login>
 <div class="brand"><div><strong>W.A.W.</strong><small>Nutzfahrzeuge</small></div>
 <svg aria-hidden="true" viewBox="0 0 500 235" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
@@ -104,7 +112,7 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 <label>E-Mail-Adresse<input type=email id=email autocomplete=username required placeholder="name@firma.de"></label>
 <label>Passwort<input type=password id=pw autocomplete=current-password required placeholder="••••••••"></label>
 <p id=err role=alert></p><button class=primary>Anmelden <span aria-hidden=true>→</span></button></div></form>
-<div id=board hidden><header><b>W.A.W.</b><nav><button id=all class=on>Übersicht</button><button id=work>In Prüfung</button><button id=later>Zurückgestellt</button><button id=nOpen>Newsletter</button></nav><small id=mode>Interner Ankauf</small><button id=logout>Abmelden</button></header>
+<div id=board hidden><header><b>W.A.W.</b><nav><button id=all class=on>Übersicht</button><button id=work>In Prüfung</button><button id=later>Zurückgestellt</button><button id=nOpen>Newsletter</button><button id=rOpen>Firmenrecherche</button></nav><small id=mode>Interner Ankauf</small><button id=logout>Abmelden</button></header>
 <main id=fleet><div class=bar><div><h1>Fahrzeugangebote</h1><p class=muted id=updated></p></div><button id=reload>↻ Aktualisieren</button></div>
 <div id=stats></div><p id=msg role=status></p>
 <div class=grid><section><div class="flex filters"><input type=search id=q placeholder="Fahrzeug, Ort oder Absender" aria-label="Suche"><select id=filter aria-label="Prüfstatus filtern"><option>Alle</option><option>Offen</option><option>In Prüfung</option><option>Geprüft</option><option>Zurückgestellt</option></select><select id=sort aria-label="Sortierung"><option>Neueste</option><option>Preis aufsteigend</option><option>Preis absteigend</option></select><label><input id=real type=checkbox> Ohne Tests</label></div><small id=count></small><div id=list></div></section>
@@ -129,7 +137,19 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 <label>Betreff<input id=nSubject maxlength=240 required></label><label>Nachricht<textarea id=nBody maxlength=20000 rows=12 required></textarea></label>
 <button id=nSave class=primary>Arbeitsfassung speichern</button>
 </div><div><div id=nTarget></div><small>TEXTVORSCHAU</small><h3 id=nPreviewSubject></h3><pre id=nPreview></pre></div></div>
-</article></main></div>
+</article></main><main id=research hidden><div class=bar><div><h1>Firmenrecherche</h1><p class=muted>Firmen finden, Funktionsadressen prüfen und intern vormerken</p></div><button id=rReload>Aktualisieren</button></div>
+<p id=rInfo role=status></p>
+<div id=rLayout>
+<article><h2>Neuer Auftrag</h2>
+<label>Branche suchen<input type=search id=rSearch placeholder="z. B. Dachdecker"></label>
+<label>Branche<select id=rSector></select></label>
+<label>Land<select id=rCountry></select></label>
+<label>Region oder Stadt (optional)<input id=rRegion maxlength=90 placeholder="z. B. Niedersachsen"></label>
+<label>Maximale Trefferzahl<input id=rQty type=number min=1 max=500 step=1 required value=20></label>
+<button class=primary id=rDraft>Entwurf speichern</button>
+<p class=muted>Erst nach separater Bestätigung entstehen mögliche Kosten. Keine E-Mails an Firmen.</p></article>
+<section><div class=bar><h2>Aufträge</h2><small id=rTime></small></div><div id=rJobs></div>
+<small>n8n prüft alle fünf Minuten auf neue Aufträge. Die Trefferzahl ist eine Obergrenze. Gesperrte Domains und bereits erfasste Firmen werden übersprungen.</small></section></div></main></div>
 <script>
 const e=id=>document.getElementById(id),put=(id,v)=>e(id).textContent=v,money=v=>v==null?'Offen':Number(v).toLocaleString('de-DE')+' €',title=x=>[x.v.marke,x.v.modell].filter(Boolean).join(' ')||'Fahrzeug',date=x=>new Date(x.date).toLocaleDateString('de-DE');
 let data=[],cur,busy=false;
@@ -260,6 +280,7 @@ const nSnap=()=>JSON.stringify(nFields.map(id=>e(id).value));
 const nDirty=()=>!!editing&&nSnap()!==baseline;
 function discard(){return !nBusy&&(!nDirty()||confirm('Änderungen an der Arbeitsfassung verwerfen?'))}
 function forgetNews(){
+ leaveResearch();pendingSector=null;
  epoch++;desk=null;sectorMap.clear();editing=null;nBusy=false;
  for(const id of ['nRows','nTabs','nSector','nIndustry','nTarget','nPreview','nPreviewSubject','nAlert'])e(id).replaceChildren();
  for(const id of [...nFields,'nFind'])e(id).value='';
@@ -326,14 +347,14 @@ async function requestNews(plan){
  const data=await r.json();if(seq!==epoch)return;
  if(!r.ok){put('nAlert',data.message==='stale'?'Diese Fassung wurde zwischenzeitlich geändert. Text kopieren und neu laden.':'Zugriff oder Speicherung fehlgeschlagen. Bitte Anmeldung prüfen.');return}
  desk={plans:data.plans||[],industries:data.industries||[],contacts:data.contacts||[],templates:data.templates||[]};
- editing=null;populate();nBusy=false;nSwitch(plan?'plans':modeN);put('nAlert',plan?'Arbeitsfassung gespeichert. Keine E-Mail verschickt.':'')
+ editing=null;populate();nBusy=false;if(pendingSector){nSwitch('contacts',pendingSector);pendingSector=null}else nSwitch(plan?'plans':modeN);put('nAlert',plan?'Arbeitsfassung gespeichert. Keine E-Mail verschickt.':'')
  }catch{if(seq===epoch)put('nAlert','Verbindung fehlgeschlagen. Bitte Eingaben sichern und aktualisieren.')}
  finally{if(seq===epoch){nBusy=false;e('nSave').disabled=false;nFields.forEach(k=>e(k).disabled=false);e('nSector').disabled=!!editing?.source_template}}
 }
 e('nOpen').onclick=()=>{
  if(!e('news').hidden||busy||!ok())return;
  if(dirty())detail(cur);
- e('fleet').hidden=true;e('news').hidden=false;e('nOpen').className='on';
+ leaveResearch();e('fleet').hidden=true;e('news').hidden=false;e('nOpen').className='on';
  for(const id of ['all','work','later'])e(id).className='';
  if(!document.querySelector('#login')){put('nAlert','Die Newsletterverwaltung ist im angemeldeten Portal verfügbar.');return}
  requestNews()
@@ -349,6 +370,71 @@ e('nSave').onclick=()=>{
  for(const id of nFields)if(!e(id).value.trim()||!e(id).reportValidity()){put('nAlert','Bitte alle Felder vollständig ausfüllen.');e(id).focus();return}
  const [name,industry_id,stage,limit,subject,message]=nFields.map(id=>e(id).value.trim());
  requestNews({id:editing.id||null,revision:editing.revision,source_template:editing.source_template||null,name,industry_id,stage,daily_limit:Number(limit),subject,message})
+};
+let researchData=null,rSeq=0,rLoading=false,rTimer=null;
+function leaveResearch(){
+ clearInterval(rTimer);rSeq++;rLoading=false;researchData=null;
+ e('research').hidden=true;e('rOpen').className='';
+ for(const k of ['rJobs','rSector','rCountry','rInfo','rTime'])e(k).replaceChildren();
+ e('rSearch').value='';e('rRegion').value='';e('rQty').value='20';
+}
+function sectors(){
+ if(!researchData)return;
+ const q=e('rSearch').value.toLowerCase().trim(),sel=e('rSector'),prev=sel.value;
+ sel.replaceChildren();addOption(sel,'Branche auswählen','');
+ const hits=researchData.industries.filter(i=>i.slice(1).join(' ').toLowerCase().includes(q));
+ for(const [id,n,g] of hits)addOption(sel,n+' · '+g,id);
+ if(hits.length===1)sel.value=hits[0][0];else if(hits.some(i=>i[0]===prev))sel.value=prev;
+}
+function renderJobs(){
+ const list=e('rJobs');list.replaceChildren();
+ if(!researchData.jobs.length)list.append(node('p','Noch keine Aufträge. Speichere zuerst einen Entwurf.','measure'));
+ for(const j of researchData.jobs){
+ const card=node('div',''),top=node('div','','bar');
+ top.append(node('h3',j.name),node('span',j.stage,'pill '+(j.stage==='Fertig'?'s2':j.stage==='Fehler'?'':'s1')));
+ card.append(top,node('small',[j.country,j.region,'bis '+j.qty+' Treffer',stamp(j.created_at)].filter(Boolean).join(' · ')));
+ if(!['Entwurf','Abgebrochen','Wartet'].includes(j.stage))card.append(node('p',j.found+' Domains · '+j.added+' neue Firmen · '+j.contacts+' Kontakte · '+j.checked+' geprüft · '+j.valid+' technisch gültig','measure'));
+ if(j.stage==='Fehler')card.append(node('p','Verarbeitung nicht vollständig. Bitte Provider und bisherigen Stand prüfen, bevor du neu startest.'));
+ if(j.mine&&j.stage==='Entwurf'){
+ const costs='Apify für Firmensuche und Webseiten mit eingestelltem Limit von je 1 USD pro Lauf. Dazu bis zu '+j.qty+' MailVeri-Prüfungen nach Anbietertarif.';
+ card.append(node('small',costs));
+ const start=node('button','Recherche starten','primary');
+ start.onclick=()=>{if(confirm([j.name,j.region,j.country].filter(Boolean).join(' · ')+' — bis zu '+j.qty+' Treffer. '+costs+' Kostenpflichtige Recherche jetzt starten?'))researchCall('start',{id:j.id,confirm:'providers'})};card.append(start)
+ }
+ if(j.mine&&['Entwurf','Wartet'].includes(j.stage)){
+ const cancel=node('button','Abbrechen');cancel.onclick=()=>{if(confirm('Diesen Auftrag abbrechen?'))researchCall('cancel',{id:j.id})};card.append(cancel)
+ }
+ if(j.contacts){const btn=node('button','Kontakte der Branche');btn.onclick=()=>{e('nOpen').click();pendingSector=String(j.industry_id)};card.append(btn)}
+ list.append(card)
+ }
+ put('rTime','Stand '+new Date().toLocaleTimeString('de-DE'))
+}
+let pendingSector=null;
+async function researchCall(action='list',payload={},quiet=false){
+ if(rLoading||e('research').hidden)return;
+ if(!document.querySelector('#login')){put('rInfo','Die Recherche ist im angemeldeten Portal verfügbar.');return}
+ rLoading=true;const seq=++rSeq;
+ if(!quiet)put('rInfo','Anfrage läuft …');
+ try{
+ const response=await fetch(base+'/rest/v1/rpc/waw_research_panel',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({p_action:action,p_data:payload})});
+ const data=await response.json();if(seq!==rSeq)return;
+ if(!response.ok){put('rInfo',data.code==='23505'?'Eine Recherche mit derselben Branche und Region läuft bereits.':'Auftrag konnte nicht verarbeitet werden. Bitte aktualisieren und Anmeldung prüfen.');return}
+ const first=!researchData;researchData=data;
+ if(first){sectors();for(const c of data.countries)addOption(e('rCountry'),c.name,c.code);e('rCountry').value='DE'}
+ renderJobs();if(!quiet)put('rInfo',({draft:'Entwurf gespeichert. Noch keine Recherche gestartet.',start:'Auftrag eingereiht. Ergebnisse erscheinen hier automatisch.',cancel:'Auftrag abgebrochen.'})[action]||'')
+ }catch{if(seq===rSeq)put('rInfo','Verbindung unterbrochen. Vor erneutem Start bitte aktualisieren.')}
+ finally{if(seq===rSeq)rLoading=false}
+}
+e('rOpen').onclick=()=>{
+ if(!e('research').hidden||busy||!discard()||!ok())return;
+ if(dirty())detail(cur);forgetNews();e('fleet').hidden=true;e('research').hidden=false;
+ for(const id of ['all','work','later'])e(id).className='';
+ e('rOpen').className='on';researchCall();rTimer=setInterval(()=>{if(!document.hidden&&researchData?.jobs.some(j=>['Wartet','Firmensuche','Webseiten','Validierung'].includes(j.stage)))researchCall('list',{},true)},20000)
+};
+e('rSearch').oninput=sectors;e('rReload').onclick=()=>researchCall();
+e('rDraft').onclick=()=>{
+ if(!researchData||!e('rSector').value||!e('rCountry').value||!e('rQty').reportValidity()){put('rInfo','Bitte Branche, Land und 1 bis 500 Treffer auswählen.');return}
+ researchCall('draft',{industry:e('rSector').value,country:e('rCountry').value,region:e('rRegion').value.trim(),qty:Number(e('rQty').value)})
 };
 async function load(save=false){if(busy||!save&&!ok())return;busy=true;for(let k of ['save','state','note'])e(k).disabled=true;put('msg',save?'Speichern …':'Laden …');try{let r=await fetch(base+'/rest/v1/rpc/waw_team_board',{method:'POST',headers:{'Content-Type':'application/json',apikey:key,Authorization:'Bearer '+token},body:JSON.stringify(save?{p_id:cur.id,p_state:e('state').value,p_note:e('note').value}:{})});if(!r.ok){if(r.status===401||r.status===403){resetPhotos();e('board').hidden=true;e('login').hidden=false;put('err','Sitzung abgelaufen oder keine Freigabe. Bitte erneut anmelden.')}throw Error();}let a=await r.json();if(!Array.isArray(a))throw Error();data=a;show(data.find(x=>x.id===cur?.id)||data[0]);put('msg',save?'Prüfung gespeichert.':data.length?'':'Noch keine Angebote.')}catch{put('msg',save?'Nicht gespeichert. Bitte Notiz sichern und aktualisieren.':'Angebote konnten nicht geladen werden. Bitte aktualisieren.')}finally{busy=false;for(let k of ['save','state','note'])e(k).disabled=false}}
 e('q').oninput=list;e('reload').onclick=()=>load();e('save').onclick=()=>load(true);
