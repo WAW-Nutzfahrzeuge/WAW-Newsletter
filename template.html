@@ -251,7 +251,7 @@ function fxCalc(){
  const values=Array.from({length:9},(_,i)=>{const a=e('fx'+i);return a.value===''?null:Number(a.value)});
  if(values.some(v=>v!=null&&(!Number.isFinite(v)||v<0||v>1e10))||values[8]>=100){put('fxResult','Bitte Eingaben prüfen. Die Marge muss unter 100 % liegen.');return}
  const r=scenario(values),fmt=n=>n==null||!Number.isFinite(n)?'offen':money(Math.round(n*100)/100);
- put('fxResult',['Netto in EUR · '+fmt(r.eur),'Transport · '+fmt(r.transport),'Gesamtkosten · '+fmt(r.total),'Mindestverkauf · '+fmt(r.minimum),'Einkaufsgrenze · '+(r.ceiling!=null&&r.ceiling<100?'Kein positiver Spielraum':fmt(r.ceiling==null?null:Math.floor(r.ceiling/100)*100)),'Differenz zum Verkauf · '+fmt(r.diff)].join('\\n'))
+ put('fxResult',['Netto in EUR · '+fmt(r.eur),'Transport · '+fmt(r.transport),'Gesamtkosten · '+fmt(r.total),'Mindestverkauf · '+fmt(r.minimum),'Einkaufsgrenze · '+(r.ceiling!=null&&r.ceiling<100?'Kein positiver Spielraum':fmt(r.ceiling==null?null:Math.floor(r.ceiling/100)*100)),'Differenz zum Verkauf · '+fmt(r.diff)].join('\n'))
 }
 function fxLoad(x){
  const v=x.v,k=v.kalk||{},code=v.waehrung||(!v.preis_original&&v.preis_eur?'EUR':'offen');
