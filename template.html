@@ -149,7 +149,7 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 <button class=primary id=rDraft>Entwurf speichern</button>
 <p class=muted>Erst nach separater Bestätigung entstehen mögliche Kosten. Keine E-Mails an Firmen.</p></article>
 <section><div class=bar><h2>Aufträge</h2><small id=rTime></small></div><div id=rJobs></div>
-<small>n8n prüft alle fünf Minuten auf neue Aufträge. Die Trefferzahl ist eine Obergrenze. Gesperrte Domains und bereits erfasste Firmen werden übersprungen.</small></section></div></main></div>
+<small>n8n prüft alle fünf Minuten auf neue Aufträge. Die Trefferzahl ist eine Obergrenze. Bekannte Firmen ohne Kontakt werden bei einem erneuten Treffer nochmals geprüft. Gesperrte Domains bleiben ausgeschlossen.</small></section></div></main></div>
 <script>
 const e=id=>document.getElementById(id),put=(id,v)=>e(id).textContent=v,money=v=>v==null?'Offen':Number(v).toLocaleString('de-DE')+' €',title=x=>[x.v.marke,x.v.modell].filter(Boolean).join(' ')||'Fahrzeug',date=x=>new Date(x.date).toLocaleDateString('de-DE');
 let data=[],cur,busy=false;
@@ -393,7 +393,11 @@ function renderJobs(){
  const card=node('div',''),top=node('div','','bar');
  top.append(node('h3',j.name),node('span',j.stage,'pill '+(j.stage==='Fertig'?'s2':j.stage==='Fehler'?'':'s1')));
  card.append(top,node('small',[j.country,j.region,'bis '+j.qty+' Treffer',stamp(j.created_at)].filter(Boolean).join(' · ')));
- if(!['Entwurf','Abgebrochen','Wartet'].includes(j.stage))card.append(node('p',j.found+' Domains · '+j.added+' neue Firmen · '+j.contacts+' Kontakte · '+j.checked+' geprüft · '+j.valid+' technisch gültig','measure'));
+ if(!['Entwurf','Abgebrochen','Wartet'].includes(j.stage))card.append(node('p',j.found+' Domains · '+j.added+' neue Firmen · '+j.contacts+' im Lauf gefunden · '+j.checked+' geprüft · '+j.valid+' technisch gültig','measure'));
+ if(j.targets>0)card.append(node('p',j.covered+' von '+j.targets+' Firmen mit Kontakt · '+(j.targets-j.covered)+' ohne Kontakt · '+Math.max(0,j.targets-j.added)+' erneut recherchiert','measure'));
+ if(j.manual_count)card.append(node('small',j.manual_count+' mit abweichender Domain zur manuellen Prüfung.'));
+ if(['Fertig','Fehler'].includes(j.stage))card.append(node('small','Apify-Limit je Suche und Webseitenlauf 1 USD · '+j.checked+' MailVeri-Ergebnisse. Tatsächliche Kosten siehe Anbieterabrechnung.'));
+ if(j.issue)card.append(node('p',j.issue));
  if(j.stage==='Fehler')card.append(node('p','Verarbeitung nicht vollständig. Bitte Provider und bisherigen Stand prüfen, bevor du neu startest.'));
  if(j.mine&&j.stage==='Entwurf'){
  const costs='Apify für Firmensuche und Webseiten mit eingestelltem Limit von je 1 USD pro Lauf. Dazu bis zu '+j.qty+' MailVeri-Prüfungen nach Anbietertarif.';
