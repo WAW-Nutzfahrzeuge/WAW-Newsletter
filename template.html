@@ -16,8 +16,58 @@ article,form{padding:24px;overflow-wrap:anywhere}section{overflow:hidden}.filter
 .prices{grid-template-columns:repeat(2,1fr);gap:8px}.prices div{background:#f2f6f9;padding:12px;border-radius:9px;font-size:17px;font-weight:650}.prices small{display:block;font-weight:400}
 textarea{width:100%;margin:6px 0;resize:vertical}.primary{background:#0b7069;color:white;border:0}details{border-top:1px solid #dae4e9;padding-top:16px;margin-top:18px}summary{cursor:pointer;font-weight:600}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.7 system-ui}#msg:not(:empty),#err:not(:empty){padding:12px;background:#fff5da;margin:12px 0;border-radius:8px}#count{display:block;padding:0 18px 12px}form{max-width:410px;margin:12vh auto;padding:32px}form input,form button{width:100%;margin:6px 0 16px}form h1{margin:14px 0}#meta{color:#13756e;font-weight:bold;letter-spacing:.7px}article .muted{margin:10px 0}#empty{padding:22px}
 @media(max-width:900px){.grid{grid-template-columns:1fr}#list{max-height:320px}header{gap:10px}nav{order:3;width:100%}#stats{grid-template-columns:repeat(2,1fr);gap:8px}#stats button{padding:10px}article{padding:16px}header small{font-size:11px}h1{font-size:24px}#list button{font-size:13px;padding:12px}#list small{font-size:12px}.prices div{font-size:15px}}
-</style>
-<form id=login><b>W.A.W.</b><h1>Fahrzeugankauf</h1><label>E-Mail<input type=email id=email autocomplete=username required></label><label>Passwort<input type=password id=pw autocomplete=current-password required></label><p id=err role=alert></p><button class=primary>Anmelden</button></form>
+button,input,textarea,select,summary,.prices div{transition:background .22s,color .22s,box-shadow .22s,transform .22s,border-color .22s}
+button:hover:not(:disabled){filter:none;transform:translateY(-2px);box-shadow:0 6px 16px #091a2d18}
+button:active:not(:disabled){transform:scale(.98)}
+header button:hover,nav button:hover{background:#28485e;color:white}
+#stats button:hover,.prices div:hover{transform:translateY(-3px);background:#effaf8;box-shadow:0 7px 18px #103d4e14}
+#list button:hover:not(:disabled){transform:none;background:#eef7f7;box-shadow:inset 4px 0 #20897d}
+#list button span:first-child{transition:transform .2s}
+#list button:hover span:first-child{transform:translateX(4px)}
+.primary:hover{background:#105850}summary:hover{color:#0b7069}
+:focus-visible{outline:3px solid #52b7ab;outline-offset:3px}
+body:has(#login:not([hidden])){min-height:100svh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 18% 20%,#213747,transparent 58%),linear-gradient(130deg,#0b1722,#080e17 70%,#10292e)}
+#login{width:min(980px,100%);max-width:none;display:grid;grid-template-columns:1.15fr 1fr;overflow:hidden;padding:0;margin:0;color:#f2f6fa;background:#111c29;border:1px solid #ffffff1f;border-radius:24px;box-shadow:0 32px 94px #0006;animation:enter .48s ease-out}
+#login[hidden],[hidden]{display:none!important}
+.brand,.access{padding:clamp(28px,4vw,56px);min-width:0}
+.brand{position:relative;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;isolation:isolate;background:radial-gradient(ellipse at 15% 80%,#36676365,transparent 65%),linear-gradient(152deg,#254053,#162938 49%,#112429)}
+.brand:before{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent 35%,#abefe809,transparent 66%);transform:translateX(-100%);transition:transform 1.4s;z-index:-1}
+.brand:hover:before{transform:translateX(100%)}
+.brand strong{font:italic 900 39px/1 Arial;letter-spacing:-2px}
+.brand small,.access small{display:block;color:#a8c3ce;text-transform:uppercase;letter-spacing:.18em;font-size:11px;font-weight:650;margin-top:8px}
+.brand svg{width:125%;margin:36px -12%;color:#a7d6d5;transition:transform .65s ease}
+.brand:hover svg{transform:translateX(-5px) scale(1.025)}
+.brand footer{font-size:13px;color:#c0d3de}
+.access{align-self:center;padding-block:64px}
+.access small{color:#88d4c7}
+.access h1{font-size:clamp(24px,3vw,34px);line-height:1.2;margin:10px 0 32px}
+.access label{display:block;font-size:14px;color:#d2dde7}
+.access input{background:#0b1521;border-color:#344453;color:#fff;padding:14px;margin:8px 0 20px}
+.access input:hover{border-color:#6b8898}
+.access input:focus{outline:none;border-color:#7ed1c1;box-shadow:0 0 0 4px #72dac018}
+.access .primary{margin:10px 0 0;display:flex;align-items:center;justify-content:space-between;padding:14px 19px;color:#07252b;background:linear-gradient(110deg,#a5dfd4,#7fc7c4)}
+.access .primary:hover{box-shadow:0 6px 24px #4ccfbd29}
+.access button span{font-size:20px;transition:transform .22s}
+.access button:hover span{transform:translateX(5px)}
+#err:not(:empty){background:#263542;color:#fff}
+@keyframes enter{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
+@media(max-width:720px){body:has(#login:not([hidden])){padding:14px}#login{grid-template-columns:1fr;max-width:440px}.brand{padding:26px}.brand strong{font-size:29px}.brand svg{position:absolute;width:175px;right:3%;bottom:0;opacity:.38;z-index:-1}.brand footer{display:none}.access{padding:28px}.access h1{margin-bottom:20px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;transform:none!important}}</style>
+<form id=login>
+<div class="brand"><div><strong>W.A.W.</strong><small>Nutzfahrzeuge</small></div>
+<svg aria-hidden="true" viewBox="0 0 500 235" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
+<path opacity=".3" d="M0 198H500M10 204H280M60 210H210M315 186H480M402 102H500M418 113H472M430 124H487M39 105H2M16 116H57"/>
+<path d="M74 165V81L89 34Q93 24 118 24H204L226 48V144H237V159H211Q204 132 180 136Q151 137 150 178H82Q74 177 74 165Z"/>
+<path d="M82 82L95 45H155L148 82ZM164 45H193L202 80H157ZM158 89V133L146 148V172M78 92H141L137 137H80ZM83 102H136M83 112H135M83 122H134M76 146H96L103 156H76M143 146H126L119 156H143M81 164H141M201 87H190M207 58V132M89 36H175L194 42M74 69H65V89H73"/>
+<path d="M238 137V39H434V137ZM245 46H426V129H245ZM217 146H444V159H422M305 159H224M238 164H293V181H238ZM428 161V177H441V154M254 146V155M281 146V155"/>
+<g opacity=".42"><path d="M260 52V123M273 52V123M286 52V123M299 52V123M312 52V123M325 52V123M338 52V123M351 52V123M364 52V123M377 52V123M390 52V123M403 52V123M416 52V123"/></g>
+<circle cx="182" cy="172" r="25"/><circle cx="182" cy="172" r="15"/><circle cx="182" cy="172" r="6"/><circle cx="332" cy="172" r="25"/><circle cx="332" cy="172" r="15"/><circle cx="332" cy="172" r="6"/><circle cx="390" cy="172" r="25"/><circle cx="390" cy="172" r="15"/><circle cx="390" cy="172" r="6"/>
+<path d="M302 173Q305 140 332 140H390Q416 140 420 173M86 178Q89 197 107 197H121Q134 195 136 179"/></svg>
+<footer>Hamburg &nbsp; / &nbsp; Talkau</footer></div>
+<div class="access"><small>Internes Portal</small><h1>Fahrzeugankauf</h1>
+<label>E-Mail-Adresse<input type=email id=email autocomplete=username required placeholder="name@firma.de"></label>
+<label>Passwort<input type=password id=pw autocomplete=current-password required placeholder="••••••••"></label>
+<p id=err role=alert></p><button class=primary>Anmelden <span aria-hidden=true>→</span></button></div></form>
 <div id=board hidden><header><b>W.A.W.</b><nav><button id=all class=on>Übersicht</button><button id=work>In Prüfung</button><button id=later>Zurückgestellt</button></nav><small id=mode>Interner Ankauf</small><button id=logout>Abmelden</button></header>
 <main><div class=bar><div><h1>Fahrzeugangebote</h1><p class=muted id=updated></p></div><button id=reload>↻ Aktualisieren</button></div>
 <div id=stats></div><p id=msg role=status></p>
