@@ -130,6 +130,10 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 #rRepeat input[type=checkbox]{width:17px;display:inline-block;vertical-align:middle;accent-color:#147d78}
 #rPlans>div{border:1px solid #d5e4e6;background:linear-gradient(115deg,#eef8f7,#f6f9fc);border-radius:14px;padding:17px;margin:12px 0;overflow-wrap:anywhere}
 #rPlans button{margin:4px 8px 0 0}#rPlans .bar{margin-bottom:5px}#rPlans progress{width:100%;accent-color:#11796f}#rPlans h3{margin:0}
+#fxPanel{border:1px solid #d5e4e6;background:#f4f9fa;padding:16px;border-radius:14px;margin:16px 0}
+#fxPanel summary{font-weight:650;cursor:pointer}#fxFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:14px 0}
+#fxFields label{font-size:13px;color:#40576c}#fxFields input{width:100%;margin-top:5px}
+#fxResult{white-space:pre-line;background:#163447;color:white;padding:14px;line-height:1.75;border-radius:10px;margin:12px 0}
 </style>
 <form id=login>
 <div class="brand"><div><strong>W.A.W.</strong><small>Nutzfahrzeuge</small></div>
@@ -160,6 +164,11 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 <dialog id=record aria-labelledby=recordTitle><div class=cap><div class=bar><div><small>FAHRZEUGAKTE</small><h2 id=recordTitle></h2></div><button id=dismiss>Schließen</button></div>
 <div class=tabs><button id=factsTab>Fahrzeug</button><button id=mailTab>E-Mail-Verlauf</button><button id=logTab>Bearbeitung</button></div></div>
 <div class=paper id=recordBody aria-live=polite></div></dialog><div class=prices id=prices></div><p id=hint class=muted></p>
+<details id=fxPanel><summary>Ankauf bis Hamburg kalkulieren</summary>
+<p id=fxMeta class=muted></p>
+<div id=fxFields><label>Nettopreis in Originalwährung<input id=fx0 type=number min=0 step=any></label><label>Kurs · Einheiten je 1 EUR<input id=fx1 type=number min=0 step=any></label><label>Verkauf netto in EUR<input id=fx2 type=number min=0 step=any></label><label>Fracht gesamt in EUR<input id=fx3 type=number min=0 step=any></label><label>Alternativ Strecke in km<input id=fx4 type=number min=0 step=any></label><label>Preis pro km in EUR<input id=fx5 type=number min=0 step=any></label><label>Zoll und Abwicklung in EUR<input id=fx6 type=number min=0 step=any></label><label>Weitere Kosten in EUR<input id=fx7 type=number min=0 step=any></label><label>Zielmarge in %<input id=fx8 type=number min=0 step=any></label></div>
+<p class=muted>Einkaufsgrenze auf volle 100 EUR abgerundet. Fracht gesamt hat Vorrang vor Kilometerkosten. Nur zusätzliche Kosten eintragen. Erstattungsfähige Steuern separat prüfen. Bei bestätigter Kostenfreiheit 0 eintragen.</p>
+<p id=fxResult role=status></p><button id=fxReset>Zurücksetzen</button><small> Lokale Simulation · Änderungen werden beim Fahrzeugwechsel verworfen.</small></details>
 <label>Interne Notiz<textarea id=note rows=3 maxlength=3000 placeholder="Zustand, Preis und nächste Schritte"></textarea></label>
 <div class=flex><select id=state aria-label="Prüfstatus"><option>Offen</option><option>In Prüfung</option><option>Geprüft</option><option>Zurückgestellt</option></select><button id=save class=primary>Prüfung speichern</button></div>
 <p class=muted>Nur intern. Beim Speichern wird keine Nachricht versendet.</p>
@@ -228,14 +237,37 @@ function list(){
  if(!dirty()&&cur!==rows[0]&&!rows.includes(cur)){detail(rows[0]);list()}
 }
 function show(x){detail(x);put('updated','Hamburg & Talkau · '+data.filter(a=>a.test).length+' Testangebote im Datenbestand');list()}
+function scenario(values){
+ const [price,rate,sale,freight,km,unit,customs,other,margin]=values;
+ const transport=freight??(km>0&&unit>0?km*unit:null);
+ const eur=price>0&&rate>0?price/rate:null;
+ const fees=transport!=null&&customs!=null&&other!=null?transport+customs+other:null;
+ const total=eur!=null&&fees!=null?eur+fees:null;
+ const share=margin!=null&&margin<100?1-margin/100:null;
+ const ceiling=sale>0&&fees!=null&&share!=null?sale*share-fees:null;
+ return {transport,eur,total,ceiling,minimum:total!=null&&share!=null?total/share:null,diff:total!=null&&sale>0?sale-total:null}
+}
+function fxCalc(){
+ const values=Array.from({length:9},(_,i)=>{const a=e('fx'+i);return a.value===''?null:Number(a.value)});
+ if(values.some(v=>v!=null&&(!Number.isFinite(v)||v<0||v>1e10))||values[8]>=100){put('fxResult','Bitte Eingaben prüfen. Die Marge muss unter 100 % liegen.');return}
+ const r=scenario(values),fmt=n=>n==null||!Number.isFinite(n)?'offen':money(Math.round(n*100)/100);
+ put('fxResult',['Netto in EUR · '+fmt(r.eur),'Transport · '+fmt(r.transport),'Gesamtkosten · '+fmt(r.total),'Mindestverkauf · '+fmt(r.minimum),'Einkaufsgrenze · '+(r.ceiling!=null&&r.ceiling<100?'Kein positiver Spielraum':fmt(r.ceiling==null?null:Math.floor(r.ceiling/100)*100)),'Differenz zum Verkauf · '+fmt(r.diff)].join('\\n'))
+}
+function fxLoad(x){
+ const v=x.v,k=v.kalk||{},code=v.waehrung||(!v.preis_original&&v.preis_eur?'EUR':'offen');
+ put('fxMeta',[v.ort,v.land,code,k.stand?'EZB '+k.stand:'',v.netto!==true?'Nettopreis bestätigen':''].filter(Boolean).join(' · '));
+ const vals=[v.netto===true?v.preis_original??v.preis_eur:null,code==='EUR'?1:k.kurs,x.sale,k.frachtMax,null,null,k.importKosten,0,15];
+ vals.forEach((v,i)=>{const input=e('fx'+i);input.value=v??'';input.oninput=fxCalc});
+ e('fxReset').onclick=()=>fxLoad(x);fxCalc()
+}
 function detail(x){
- cur=x;gallery(x);e('panel').hidden=!x;if(!x)return;
+ cur=x;gallery(x);e('fxPanel').open=false;if(x)fxLoad(x);e('panel').hidden=!x;if(!x)return;
  put('meta',[x.test?'TESTANGEBOT':'ANGEBOT',date(x),x.v.baujahr,x.v.km?x.v.km.toLocaleString('de-DE')+' km':'',x.v.ort].filter(Boolean).join(' · '));put('title',title(x));put('sender',x.email);put('info',x.details||'Bewertung ausstehend');
  const photos=(x.details||'').split('Fotoprüfung:')[1]?.split('FIN im Text')[0]?.trim();
  put('photos',(photos||'Keine Fotohinweise vorhanden.')+'\n\nOriginalanhänge gegebenenfalls im Ankauf-Postfach prüfen.');
  e('note').value=x.note;e('state').value=x.state;e('prices').replaceChildren();
- for(const [k,v] of [['Wunschpreis'+(x.v.netto===true?' netto':x.v.netto===false?' brutto':''),money(x.v.preis_eur)],['Einkaufsgrenze',x.lo?money(x.lo)+' – '+money(x.hi):'Offen'],['Verkauf geschätzt',money(x.sale)],['Nach 1.500 € Transport',money(x.sale&&x.v.netto&&x.v.preis_eur?x.sale-x.v.preis_eur-1500:null)]]){let d=node('div','');d.append(node('small',k),v);e('prices').append(d)}
- put('hint',x.sale?'Differenz zum Netto-Wunschpreis nach Transport, vor Reparaturen und weiteren Kosten.':'Für eine belastbare Kalkulation fehlen Fahrzeugdaten oder Vergleichspreise.');
+ for(const [k,v] of [['Wunschpreis'+(x.v.netto===true?' netto':x.v.netto===false?' brutto':''),money(x.v.preis_eur)],['Einkaufsgrenze',x.lo?money(x.lo)+' – '+money(x.hi):'Offen'],['Verkauf geschätzt',money(x.sale)],['Gesamtkosten bis Hamburg',money(x.v.kalk?.gesamt)]]){let d=node('div','');d.append(node('small',k),v);e('prices').append(d)}
+ put('hint',x.v.kalk?[x.v.land,x.v.preis_original?x.v.preis_original.toLocaleString('de-DE')+' '+(x.v.waehrung||'Währung offen'):'',x.v.kalk.stand?'EZB '+x.v.kalk.stand:'',x.v.kalk.gesamt==null?'Kosten offen · manuell prüfen':'Vor Reparaturen · höherer Frachtansatz'].filter(Boolean).join(' · '):'Frühere Bewertung · Kosten manuell prüfen.');
 }
 e('all').onclick=()=>apply('Alle');e('work').onclick=()=>apply('In Prüfung');e('later').onclick=()=>apply('Zurückgestellt');
 for(let id of ['filter','real','sort'])e(id).onchange=list;
