@@ -174,7 +174,7 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 <label>Branche<select id=nSector></select></label>
 <div class=flex><label>Planungsstatus<select id=nStage><option>Entwurf</option><option>In Prüfung</option><option>Pausiert</option></select></label>
 <label>Geplantes Tageslimit<input id=nLimit type=number min=1 max=10000 step=1 required></label></div>
-<label>Betreff<input id=nSubject maxlength=240 required></label><label>Nachricht<textarea id=nBody maxlength=20000 rows=12 required></textarea></label>
+<label>Sprache des Anschreibens<select id=nLang></select></label><label>Betreff<input id=nSubject maxlength=240 required></label><label>Nachricht<textarea id=nBody maxlength=20000 rows=12 required></textarea></label>
 <button id=nSave class=primary>Arbeitsfassung speichern</button>
 </div><div><div id=nTarget></div><small>TEXTVORSCHAU</small><h3 id=nPreviewSubject></h3><pre id=nPreview></pre></div></div>
 </article></main><main id=research hidden><div class=bar><div><h1>Firmenrecherche</h1><p class=muted>Firmen finden, Funktionsadressen prüfen und intern vormerken</p></div><button id=rReload>Aktualisieren</button></div>
@@ -202,7 +202,7 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 <section><div id=rPlans></div><div class=bar><h2>Aufträge</h2><small id=rTime></small></div><div id=rJobs></div>
 <small>n8n prüft alle fünf Minuten auf neue Aufträge. Die Trefferzahl ist eine Obergrenze. Bekannte Firmen ohne Kontakt werden bei einem erneuten Treffer nochmals geprüft. Gesperrte Domains bleiben ausgeschlossen.</small></section></div></main></div>
 <dialog id=cDialog aria-labelledby=cName><div class=bar><strong>Kontaktprüfung</strong><button id=cClose>Schließen</button></div><h2 id=cName></h2><small id=cDetails></small><a id=cSource target=_blank rel="noopener noreferrer">Originalquelle öffnen ↗</a>
-<label>E-Mail<input type=email id=cEmail maxlength=254 required></label><label>Prüfnotiz<textarea id=cNote rows=3 maxlength=1500 placeholder="Zuordnung und Nachweis dokumentieren"></textarea></label>
+<label>E-Mail<input type=email id=cEmail maxlength=254 required></label><label>Sprache für diesen Kontakt<select id=cLang></select></label><small id=cLangInfo></small><details id=cLetter><summary>Passendes Anschreiben ansehen</summary><h3 id=cSub></h3><div id=cText style="white-space:pre-wrap;line-height:1.55"></div></details><label>Prüfnotiz<textarea id=cNote rows=3 maxlength=1500 placeholder="Zuordnung und Nachweis dokumentieren"></textarea></label>
 <small id=cHint></small><p role=alert id=cError></p><div class=flex><button id=cSave>Speichern</button><button id=cApprove class=primary>Intern freigeben</button><button id=cBlock>Sperren</button></div></dialog>
 <script>
 const e=id=>document.getElementById(id),put=(id,v)=>e(id).textContent=v,money=v=>v==null?'Offen':Number(v).toLocaleString('de-DE')+' €',title=x=>[x.v.marke,x.v.modell].filter(Boolean).join(' ')||'Fahrzeug',date=x=>new Date(x.date).toLocaleDateString('de-DE');
@@ -330,7 +330,7 @@ e('viewer').onkeydown=ev=>{if(ev.key==='ArrowRight')e('next').click();if(ev.key=
 e('closePic').onclick=()=>e('viewer').close();
 let desk=null,sectorMap=new Map(),modeN='plans',editing=null,baseline='',nBusy=false,epoch=0;
 const nFields=['nName','nSector','nStage','nLimit','nSubject','nBody'];
-const nSnap=()=>JSON.stringify(nFields.map(id=>e(id).value));
+const nSnap=()=>JSON.stringify([...nFields,'nLang'].map(id=>e(id).value));
 const nDirty=()=>!!editing&&nSnap()!==baseline;
 function discard(){return !nBusy&&(!nDirty()||confirm('Änderungen an der Arbeitsfassung verwerfen?'))}
 function forgetNews(){
@@ -353,7 +353,13 @@ function populate(){
  for(const i of desk.industries)addOption(sel,i.name+' · '+i.group,i.id)
  }
 }
-function branchText(id){const i=sectorMap.get(id);return i?.active?desk.catalog?.find(t=>t.code===i.branch_code):null}
+const languageNames={de:'Deutsch',en:'Englisch',fr:'Französisch',es:'Spanisch',it:'Italienisch',nl:'Niederländisch',pl:'Polnisch',tr:'Türkisch',pt:'Portugiesisch'};
+function langOptions(el,code,auto){
+ el.replaceChildren();if(auto)addOption(el,'Automatisch · '+languageNames[auto],'');
+ for(const [id,name] of Object.entries(languageNames))addOption(el,name,id);
+ el.value=code
+}
+function branchText(id,lang='de'){const i=sectorMap.get(id);return i?.active?desk.catalog?.find(t=>t.code===i.branch_code&&(t.lang||"de")===lang):null}
 function useBranch(id){const t=branchText(id);if(t)editPlan({...t,name:sector(id).slice(0,148),industry_id:id,branch_code:t.code},true)}
 function renderBlocks(box){
  const q=e('nFind').value.trim().toLowerCase(),rows=desk.blocks.filter(x=>[x.name,x.email,x.domain,x.subject].join(' ').toLowerCase().includes(q));
@@ -434,7 +440,7 @@ function nList(){
  if(modeN==='templates'&&desk.catalog?.length){
  const t=branchText(id),b=node('button',t?'Text öffnen':'Branche auswählen');
  b.onclick=()=>t?useBranch(id):nSwitch('industries');
- const line=node('div','');line.append(node('strong',t?.label||'Branchenanschreiben'),node('span',t?.subject||desk.catalog.length+' Erstanschreiben'),node('small','Entwurf'),b);box.append(line)
+ const line=node('div','');line.append(node('strong',t?.label||'Branchenanschreiben'),node('span',t?.subject||new Set(desk.catalog.map(x=>x.code)).size+' Erstanschreiben · 9 Sprachen'),node('small','Entwurf'),b);box.append(line)
  }
  if(!rows.length&&!(modeN==='templates'&&desk.catalog?.length))box.append(node('p',modeN==='plans'&&!q&&!id?'Noch keine Arbeitsfassungen. Wähle eine Vorlage oder erstelle einen neuen Entwurf.':'Keine passenden Einträge.','filters'));
  for(const r of rows){
@@ -444,9 +450,9 @@ function nList(){
  const t=branchText(r.id);label(r.name,r.group);row.append(node('span',matching(r.id).length+' Kontakte'),node('span',t?.label||(r.active?'Ohne Zuordnung':'Inaktiv')),t?button('Text öffnen',()=>useBranch(r.id)):button('Vorlagen',()=>nSwitch('templates',r.id)));
  }else if(modeN==='contacts'){
  label(r.name,r.email);const flag=r.blocked?'Gesperrt':r.reviewed?'Intern geprüft':r.eligibility==='review_required'||r.company_status==='review_required'?'Prüfung erforderlich':'Status prüfen';
- row.append(node('span',[sector(r.industry_id),r.city,r.country].filter(Boolean).join(' · ')),node('span',flag+' · '+(({valid:'Validiert',unknown:'Ungeprüft',catch_all:'Catch-all',invalid:'Ungültig'})[r.validation]||r.validation||'Ungeprüft')),button(r.blocked?'Ansehen':'Prüfen',()=>contactEdit(r)));
+ row.append(node('span',[sector(r.industry_id),r.city,r.country,languageNames[r.lang]].filter(Boolean).join(' · ')),node('span',flag+' · '+(({valid:'Validiert',unknown:'Ungeprüft',catch_all:'Catch-all',invalid:'Ungültig'})[r.validation]||r.validation||'Ungeprüft')),button(r.blocked?'Ansehen':'Prüfen',()=>contactEdit(r)));
  }else{
- const tpl=modeN==='templates';label(r.name,r.subject);row.append(node('span',sector(r.industry_id)),node('small',tpl?'Version '+r.version+' · '+(r.active?'Aktive Vorlage':'Inaktive Vorlage'):r.stage+' · '+date({date:r.edited_at})),button(tpl?'Als Entwurf öffnen':'Bearbeiten',()=>editPlan(r,tpl)))}
+ const tpl=modeN==='templates';label(r.name,(r.lang?languageNames[r.lang]+' · ':'')+r.subject);row.append(node('span',sector(r.industry_id)),node('small',tpl?'Version '+r.version+' · '+(r.active?'Aktive Vorlage':'Inaktive Vorlage'):r.stage+' · '+date({date:r.edited_at})),button(tpl?'Als Entwurf öffnen':'Bearbeiten',()=>editPlan(r,tpl)))}
  box.append(row)
  }
 }
@@ -455,13 +461,14 @@ function nSwitch(k,id=''){
  editing=null;modeN=k;e('nEditor').hidden=true;e('nBrowser').hidden=false;e('nIndustry').value=id;e('nFind').value='';put('nAlert','');nList()
 }
 function preview(){
- const rows=matching(e('nSector').value);
- put('nTarget',rows.length+' Kontakte in dieser Branche · '+rows.filter(c=>c.blocked).length+' gesperrt. Keine Versandfreigabe.');
+ const rows=matching(e('nSector').value).filter(c=>(c.lang||'de')===(e('nLang').value||'de'));
+ put('nTarget',rows.length+' Kontakte mit passender Branche und Sprache · '+rows.filter(c=>c.blocked).length+' gesperrt. Keine Versandfreigabe.');
  put('nPreviewSubject',e('nSubject').value);put('nPreview',e('nBody').value)
 }
 function editPlan(r={},tpl=false){
  if(!desk||!discard())return;
- editing=tpl?{source_template:r.id,branch_code:r.branch_code}:r;
+ editing=tpl?{source_template:r.id,branch_code:r.branch_code,lang:r.lang||'de'}:r;
+ langOptions(e('nLang'),r.lang||'de');e('nLang').disabled=!!editing.source_template||!!(r.id&&!tpl&&!r.branch_code)||!r.industry_id;
  e('nBrowser').hidden=true;e('nEditor').hidden=false;
  put('nTitle',tpl&&r.branch_code?r.label:tpl?'Kopie von Version '+r.version:r.id?'Arbeitsfassung bearbeiten':'Neue Kampagne planen');
  const vals=[r.name||'',r.industry_id||e('nIndustry').value||'',tpl?'Entwurf':r.stage||'Entwurf',r.daily_limit||1,r.subject||' | W.A.W Nutzfahrzeuge Hamburg und Talkau',r.message||''];
@@ -497,19 +504,25 @@ e('nBack').onclick=()=>nSwitch(modeN);
 e('nRefresh').onclick=()=>{if(document.querySelector('#login')&&discard())requestNews()};
 e('nNew').onclick=()=>branchText(e('nIndustry').value)?useBranch(e('nIndustry').value):editPlan();
 for(const id of nFields)e(id).oninput=preview;
+e('nLang').onchange=()=>{
+ const id=e('nSector').value,lang=e('nLang').value,t=branchText(id,lang),prev=editing?.lang||'de';
+ if(!editing||nBusy||!t){e('nLang').value=prev;put('nAlert','Zuerst eine zugeordnete Branche auswählen.');return}
+ if(!confirm('Betreff und Nachricht mit der Vorlage auf '+languageNames[lang]+' ersetzen? Eigene Textänderungen werden verworfen.')){e('nLang').value=prev;return}
+ editing={...editing,lang,branch_code:t.code,industry_id:id};e('nSubject').value=t.subject;e('nBody').value=t.message;preview()
+};
 e('nSector').onchange=()=>{
  if(!editing||editing.id||editing.source_template||e('nSector').disabled)return;
- const id=e('nSector').value,t=branchText(id);
+ const id=e('nSector').value,t=branchText(id,e('nLang').value||'de');
  if(!t){if(editing.branch_code)e('nSector').value=editing.industry_id;preview();return}
  if((e('nBody').value.trim()||!['','| W.A.W Nutzfahrzeuge Hamburg und Talkau'].includes(e('nSubject').value.trim()))&&!confirm('Betreff und Nachricht durch den Branchentext ersetzen?')){if(editing.branch_code)e('nSector').value=editing.industry_id;preview();return}
  if(!e('nName').value||e('nName').value===sector(editing.industry_id).slice(0,148))e('nName').value=sector(id).slice(0,148);
- editing={...editing,branch_code:t.code,industry_id:id};e('nSubject').value=t.subject;e('nBody').value=t.message;put('nTitle',t.label);preview()
+ e('nLang').disabled=false;editing={...editing,branch_code:t.code,industry_id:id};e('nSubject').value=t.subject;e('nBody').value=t.message;put('nTitle',t.label);preview()
 };
 e('nSave').onclick=()=>{
  if(!editing||nBusy)return;
  for(const id of nFields)if(!e(id).value.trim()||!e(id).reportValidity()){put('nAlert','Bitte alle Felder vollständig ausfüllen.');e(id).focus();return}
  const [name,industry_id,stage,limit,subject,message]=nFields.map(id=>e(id).value.trim());
- requestNews({id:editing.id||null,revision:editing.revision,branch_code:editing.branch_code||null,source_template:editing.source_template||null,name,industry_id,stage,daily_limit:Number(limit),subject,message})
+ requestNews({id:editing.id||null,revision:editing.revision,lang:e('nLang').value||'de',branch_code:editing.branch_code||null,source_template:editing.source_template||null,name,industry_id,stage,daily_limit:Number(limit),subject,message})
 };
 let researchData=null,rSeq=0,rLoading=false,rTimer=null;
 function leaveResearch(){
@@ -652,10 +665,18 @@ function contactEdit(r){
  try{const u=new URL(r.source);if(['https:','http:'].includes(u.protocol)){link.href=u.href;link.hidden=false;link.textContent='Originalquelle · '+u.hostname+' ↗'}}catch{}
  mail.value=r.email;note.value=r.note||'';put('cError','');
  let saving=false;
- const changed=()=>mail.value!==r.email||note.value!==(r.note||'');
+ const pref=e('cLang'),initial=(r.pref||'').toLowerCase().split(/[-_]/)[0],auto=r.auto_lang||'en';
+ langOptions(pref,languageNames[initial]?initial:'',auto);
+ function letter(){
+ const lang=pref.value||auto,t=branchText(r.industry_id,lang);
+ put('cLangInfo',languageNames[lang]+' · '+(pref.value?'Kontaktauswahl':r.detected&&languageNames[r.detected]?'Erkannte Firmensprache':'Aus Land abgeleitet oder Englisch als Ersatz. Bitte prüfen.'));
+ e('cLetter').hidden=!t;put('cSub',t?.subject||'');put('cText',t?.message||'')
+ }
+ pref.onchange=letter;e('cLetter').open=false;letter();
+ const changed=()=>pref.value!==(languageNames[initial]?initial:'')||mail.value!==r.email||note.value!==(r.note||'');
  function sync(){
  const locked=saving||r.blocked;
- mail.disabled=note.disabled=e('cSave').disabled=e('cBlock').disabled=locked;
+ pref.disabled=mail.disabled=note.disabled=e('cSave').disabled=e('cBlock').disabled=locked;
  e('cClose').disabled=saving;
  e('cApprove').disabled=locked||r.validation!=='valid'||!note.value.trim()||mail.value!==r.email;
  put('cHint',r.blocked?'Dieser Kontakt ist gesperrt.':mail.value!==r.email?'Nach der Korrektur ist eine neue technische Prüfung nötig.':'Interne Freigabe erfordert eine gültige Adresse und eine Notiz. Speichern setzt den Prüfstatus auf offen. Keine Versandfreigabe.')
@@ -663,14 +684,14 @@ function contactEdit(r){
  mail.oninput=note.oninput=sync;sync();
  function close(){if(!saving&&(!changed()||confirm('Änderungen verwerfen?')))d.close()}
  d.oncancel=ev=>{ev.preventDefault();close()};e('cClose').onclick=close;
- d.onclose=()=>{mail.value=note.value='';put('cName','');put('cDetails','');link.removeAttribute('href');link.textContent=''};
+ d.onclose=()=>{put('cSub','');put('cText','');pref.replaceChildren();mail.value=note.value='';put('cName','');put('cDetails','');link.removeAttribute('href');link.textContent=''};
  async function submit(op){
  if(saving||r.blocked)return;
  if(op==='block'){if(!confirm('Die gespeicherte Adresse '+r.email+' dauerhaft sperren? Eine ungespeicherte Adressänderung wird verworfen.'))return}
  else if(!mail.reportValidity())return;
  saving=true;sync();put('cError','');
  try{
- const res=await fetch(base+'/rest/v1/rpc/waw_contact_review',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({p:{id:r.id,rev:r.rev,email:mail.value,note:note.value,op}})});
+ const res=await fetch(base+'/rest/v1/rpc/waw_contact_review',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({p:{id:r.id,rev:r.rev,email:mail.value,note:note.value,...(r.pref&&!languageNames[initial]&&!pref.value?{}:{lang:pref.value}),op}})});
  if(!res.ok){const err=await res.json();put('cError',err.code==='23505'?'Adresse bereits vorhanden.':({blocked:'Adresse oder Firma gesperrt.',address:'E-Mail-Adresse prüfen.',stale:'Inzwischen geändert. Schließen und Liste neu laden.'})[err.message]||'Speichern fehlgeschlagen. Bitte neu laden.');return}
  d.close();const industry=e('nIndustry').value,q=e('nFind').value;
  await requestNews();if(desk&&modeN==='contacts'&&!e('news').hidden){e('nIndustry').value=industry;e('nFind').value=q;nList();if(!e('nAlert').textContent)put('nAlert',op==='block'?'Adresse gesperrt.':op==='review'?'Intern geprüft. Keine Versandfreigabe.':'Gespeichert. Prüfung offen.')}
