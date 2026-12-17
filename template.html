@@ -107,6 +107,23 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 .delivery label{font-size:13px}.delivery .flex{margin:12px 0}.delivery .stop{background:#982f3f;color:white}.delivery .stop:hover{background:#741d30}
 .delivery .summary{padding:12px;background:#edf5f7;border-radius:10px;line-height:1.75;color:#17374e}
 @media(max-width:980px){#nTabs{grid-template-columns:repeat(2,1fr)}}
+#dCards,.dCols,#dChart{display:grid;gap:14px;grid-template-columns:repeat(3,minmax(0,1fr))}
+#dCards button,.dCols section{padding:21px;text-align:left;background:white;border:1px solid #dce5eb;border-radius:16px;box-shadow:0 4px 16px #16334506}
+#dCards button:hover{border-color:#168e85;box-shadow:0 8px 26px #0b2f4414}
+#dCards button:first-child{background:linear-gradient(130deg,#112739,#214957);color:white}
+#dCards button:first-child small{color:#c6e4e6}
+#dCards strong{display:block;font-size:34px;letter-spacing:-1px;margin:9px 0;font-variant-numeric:tabular-nums}
+#dCards span{float:right;color:#279b93}
+.dCols{margin-top:16px;grid-template-columns:1.55fr 1fr}
+#dTasks button{width:100%;margin-top:12px;display:flex;justify-content:space-between;text-align:left;gap:8px;padding:14px}
+#dTasks strong{color:#097369}
+#dChart{grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;margin-top:12px}
+#dChart div div{display:flex;align-items:flex-end;justify-content:center;height:118px;gap:3px;border-bottom:1px solid #dce6eb;margin-bottom:8px}
+#dChart i{width:32%;max-width:24px;border-radius:5px 5px 0 0;background:#213e55}
+#dChart i+i{background:#159589}
+#dChart small{display:block;font-size:12px}
+#dStatus{color:#20566b;background:#e1edf1;border-radius:24px;padding:8px 14px;font-size:13px}
+@media(max-width:850px){#dCards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.dCols{grid-template-columns:1fr}#dCards button,.dCols section{padding:13px}#dChart small{font-size:10px}}
 </style>
 <form id=login>
 <div class="brand"><div><strong>W.A.W.</strong><small>Nutzfahrzeuge</small></div>
@@ -123,8 +140,14 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 <label>E-Mail-Adresse<input type=email id=email autocomplete=username required placeholder="name@firma.de"></label>
 <label>Passwort<input type=password id=pw autocomplete=current-password required placeholder="••••••••"></label>
 <p id=err role=alert></p><button class=primary>Anmelden <span aria-hidden=true>→</span></button></div></form>
-<div id=board hidden><header><b>W.A.W.</b><nav><button id=all class=on>Übersicht</button><button id=work>In Prüfung</button><button id=later>Zurückgestellt</button><button id=cOpen>Kontakte</button><button id=nOpen>Newsletter</button><button id=rOpen>Firmenrecherche</button></nav><small id=mode>Interner Ankauf</small><button id=logout>Abmelden</button></header>
-<main id=fleet><div class=bar><div><h1>Fahrzeugangebote</h1><p class=muted id=updated></p></div><button id=reload>↻ Aktualisieren</button></div>
+<div id=board hidden><header><b>W.A.W.</b><nav><button id=dOpen>Dashboard</button><button id=all class=on>Angebote</button><button id=work>In Prüfung</button><button id=later>Zurückgestellt</button><button id=cOpen>Kontakte</button><button id=nOpen>Newsletter</button><button id=rOpen>Firmenrecherche</button></nav><small id=mode>Interner Ankauf</small><button id=logout>Abmelden</button></header>
+<main id=overview hidden>
+<div class=bar><div><h1>Akquise & Ankauf</h1><small id=dTime role=status></small></div><div class=flex><strong id=dStatus></strong><button id=dReload>↻ Aktualisieren</button></div></div>
+<div id=dContent hidden><div id=dCards></div>
+<div class=dCols><section><div class=bar><h2>Neue Einträge</h2><small>7 Tage · Berlin</small></div>
+<div class=flex><small>● Firmen</small><small style="color:#08776e">● Kontakte</small></div><div id=dChart></div></section>
+<section><h2>Zur Bearbeitung</h2><div id=dTasks></div></section></div></div>
+</main><main id=fleet><div class=bar><div><h1>Fahrzeugangebote</h1><p class=muted id=updated></p></div><button id=reload>↻ Aktualisieren</button></div>
 <div id=stats></div><p id=msg role=status></p>
 <div class=grid><section><div class="flex filters"><input type=search id=q placeholder="Fahrzeug, Ort oder Absender" aria-label="Suche"><select id=filter aria-label="Prüfstatus filtern"><option>Alle</option><option>Offen</option><option>In Prüfung</option><option>Geprüft</option><option>Zurückgestellt</option></select><select id=sort aria-label="Sortierung"><option>Neueste</option><option>Preis aufsteigend</option><option>Preis absteigend</option></select><label><input id=real type=checkbox> Ohne Tests</label></div><small id=count></small><div id=list></div></section>
 <article id=panel hidden><small id=meta></small><h2 id=title></h2><p id=sender class=muted></p><button id=recordBtn>Fahrzeugakte öffnen <span aria-hidden=true>↗</span></button>
@@ -294,6 +317,7 @@ const nSnap=()=>JSON.stringify(nFields.map(id=>e(id).value));
 const nDirty=()=>!!editing&&nSnap()!==baseline;
 function discard(){return !nBusy&&(!nDirty()||confirm('Änderungen an der Arbeitsfassung verwerfen?'))}
 function forgetNews(){
+ leaveDashboard();
  e('cFilter').value='';
  leaveResearch();pendingSector=null;
  epoch++;desk=null;sectorMap.clear();editing=null;nBusy=false;
@@ -445,7 +469,7 @@ async function requestNews(plan){
 e('nOpen').onclick=()=>{
  if(!e('news').hidden||busy||!ok())return;
  if(dirty())detail(cur);
- leaveResearch();e('fleet').hidden=true;e('news').hidden=false;e('nOpen').className='on';
+ leaveDashboard();leaveResearch();e('fleet').hidden=true;e('news').hidden=false;e('nOpen').className='on';
  for(const id of ['all','work','later'])e(id).className='';
  if(!document.querySelector('#login')){put('nAlert','Die Newsletterverwaltung ist im angemeldeten Portal verfügbar.');return}
  requestNews()
@@ -574,6 +598,59 @@ function contactEdit(r){
  }
  e('cSave').onclick=()=>submit('save');e('cBlock').onclick=()=>submit('block');e('cApprove').onclick=()=>submit('review');d.showModal()
 }
+let dTimer=null,dSeq=0;
+function leaveDashboard(){
+ if(dTimer!==null)clearInterval(dTimer);dTimer=null;dSeq++;
+ e('overview').hidden=true;e('dOpen').className='';e('dContent').hidden=true;
+ for(const id of ['dTasks','dCards','dChart','dTime','dStatus'])e(id).replaceChildren()
+}
+function openDashboard(){
+ if(!document.querySelector('#login')){put('msg','Das Dashboard ist im angemeldeten Portal verfügbar.');return}
+ if(busy||!discard()||!ok())return;
+ if(dirty())detail(cur);forgetNews();e('fleet').hidden=true;e('overview').hidden=false;
+ for(const id of ['all','work','later'])e(id).className='';
+ e('dOpen').className='on';refreshDashboard();
+ dTimer=setInterval(()=>{if(!document.hidden)refreshDashboard()},60000)
+}
+e('dOpen').onclick=openDashboard;e('dReload').onclick=()=>refreshDashboard();
+function dashLink(id){
+ if(['delivery','blocks'].includes(id)){modeN=id;e('nOpen').click();return}
+ e(id).click();if(id==='all')load()
+}
+function renderDashboard(x){
+ const cards=e('dCards'),tasks=e('dTasks'),chart=e('dChart');
+ for(const el of [cards,tasks,chart])el.replaceChildren();
+ put('dStatus',x.enabled?'Versand eingeschaltet':'Versand gesperrt');
+ put('dTime','Stand '+stamp(x.at)+' · Berlin · Aktualisierung jede Minute');
+ for(const [name,count,sub,id] of [
+ ['Firmen',x.firms,x.covered+' mit ungesperrtem Kontakt','rOpen'],
+ ['Kontakte',x.contacts,x.valid+' gültig und ungesperrt · '+x.blocked+' gesperrt','cOpen'],
+ ['Kampagnen',x.campaigns,x.active+' aktiv · '+x.plans+' Arbeitsfassungen','delivery'],
+ ['Gesendet',x.sent,x.queued+' in der Warteschlange · '+x.failed+' fehlgeschlagen','delivery'],
+ ['Rückläufer',x.bounces,'Eingegangene Zustellmeldungen','blocks'],
+ ['Ankaufsangebote',x.offers,x.unseen+' offen · '+x.tests+' separate Testfälle','all']]){
+ const b=node('button',name);b.append(node('span','↗'),node('strong',count),node('small',sub));b.onclick=()=>dashLink(id);cards.append(b)
+ }
+ for(const [label,count,id] of [['Kontakte prüfen',x.open,'cOpen'],['Abmeldungen und Rückläufer',x.pending,'blocks'],['Offene Angebote',x.unseen,'all']]){
+ const b=node('button',label);b.append(node('strong',count+' ↗'));b.onclick=()=>dashLink(id);tasks.append(b)
+ }
+ const peak=Math.max(1,...x.days.flatMap(d=>[d.firms,d.contacts]));
+ for(const d of x.days){
+ const col=node('div',''),bars=node('div','');col.append(node('small',d.firms+' / '+d.contacts));
+ for(const n of [d.firms,d.contacts]){const v=node('i','');v.style.height=(n?Math.max(2,100*n/peak):0)+'%';bars.append(v)}
+ col.append(bars,node('small',d.day));chart.append(col)
+ }
+ e('dContent').hidden=false
+}
+async function refreshDashboard(){
+ const seq=++dSeq;
+ if(e('dContent').hidden)put('dTime','Kennzahlen werden geladen …');
+ try{
+ const res=await fetch(base+'/rest/v1/rpc/waw_dashboard',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}'});
+ if(!res.ok)throw Error();const x=await res.json();
+ if(seq===dSeq)renderDashboard(x)
+ }catch{if(seq===dSeq){e('dContent').hidden=true;put('dStatus','Status unbekannt');put('dTime','Daten nicht verfügbar. Bitte aktualisieren oder erneut anmelden.')}}
+}
 async function load(save=false){if(busy||!save&&!ok())return;busy=true;for(let k of ['save','state','note'])e(k).disabled=true;put('msg',save?'Speichern …':'Laden …');try{let r=await fetch(base+'/rest/v1/rpc/waw_team_board',{method:'POST',headers:{'Content-Type':'application/json',apikey:key,Authorization:'Bearer '+token},body:JSON.stringify(save?{p_id:cur.id,p_state:e('state').value,p_note:e('note').value}:{})});if(!r.ok){if(r.status===401||r.status===403){resetPhotos();e('board').hidden=true;e('login').hidden=false;put('err','Sitzung abgelaufen oder keine Freigabe. Bitte erneut anmelden.')}throw Error();}let a=await r.json();if(!Array.isArray(a))throw Error();data=a;show(data.find(x=>x.id===cur?.id)||data[0]);put('msg',save?'Prüfung gespeichert.':data.length?'':'Noch keine Angebote.')}catch{put('msg',save?'Nicht gespeichert. Bitte Notiz sichern und aktualisieren.':'Angebote konnten nicht geladen werden. Bitte aktualisieren.')}finally{busy=false;for(let k of ['save','state','note'])e(k).disabled=false}}
 e('q').oninput=list;e('reload').onclick=()=>load();e('save').onclick=()=>load(true);
 const base='https://rbetonqjtensdqurkyga.supabase.co',key='KEY_PLACEHOLDER';
@@ -581,7 +658,7 @@ let token='';
 e('login').onsubmit=async ev=>{ev.preventDefault();put('err','Anmeldung läuft …');try{
 const r=await fetch(base+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:key,'Content-Type':'application/json'},body:JSON.stringify({email:e('email').value.trim(),password:e('pw').value})});
 if(!r.ok)throw Error();data=[];show();token=(await r.json()).access_token;if(!token)throw Error();
-e('login').hidden=true;e('board').hidden=false;put('err','');await load()
+e('login').hidden=true;e('board').hidden=false;put('err','');await load();if(!e('board').hidden)openDashboard()
 }catch{put('err','Anmeldung fehlgeschlagen.')}finally{e('pw').value=''}};
 e('logout').onclick=async()=>{if(!discard()||!ok())return;forgetNews();cur=null;resetPhotos();e('board').hidden=true;try{await fetch(base+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token}})}finally{location.reload()}}
 </script></html>
