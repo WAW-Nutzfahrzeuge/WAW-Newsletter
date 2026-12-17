@@ -124,6 +124,12 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 #dChart small{display:block;font-size:12px}
 #dStatus{color:#20566b;background:#e1edf1;border-radius:24px;padding:8px 14px;font-size:13px}
 @media(max-width:850px){#dCards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.dCols{grid-template-columns:1fr}#dCards button,.dCols section{padding:13px}#dChart small{font-size:10px}}
+#rRepeat{border-top:1px solid #d5e0e7;margin-top:18px;padding-top:16px}
+#rRepeat summary{cursor:pointer;font-weight:650}#rRepeat small,#rPlans small{display:block;line-height:1.55;margin:9px 0}
+#rRepeat .flex{gap:9px}#rRepeat .flex label{margin:2px 0}
+#rRepeat input[type=checkbox]{width:17px;display:inline-block;vertical-align:middle;accent-color:#147d78}
+#rPlans>div{border:1px solid #d5e4e6;background:linear-gradient(115deg,#eef8f7,#f6f9fc);border-radius:14px;padding:17px;margin:12px 0;overflow-wrap:anywhere}
+#rPlans button{margin:4px 8px 0 0}#rPlans .bar{margin-bottom:5px}#rPlans progress{width:100%;accent-color:#11796f}#rPlans h3{margin:0}
 </style>
 <form id=login>
 <div class="brand"><div><strong>W.A.W.</strong><small>Nutzfahrzeuge</small></div>
@@ -181,8 +187,15 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 <label>Region oder Stadt (optional)<input id=rRegion maxlength=90 placeholder="z. B. Niedersachsen"></label>
 <label>Maximale Trefferzahl<input id=rQty type=number min=1 max=500 step=1 required value=20></label>
 <button class=primary id=rDraft>Entwurf speichern</button>
-<p class=muted>Erst nach separater Bestätigung entstehen mögliche Kosten. Keine E-Mails an Firmen.</p></article>
-<section><div class=bar><h2>Aufträge</h2><small id=rTime></small></div><div id=rJobs></div>
+<p class=muted>Erst nach separater Bestätigung entstehen mögliche Kosten. Keine E-Mails an Firmen.</p>
+<details id=rRepeat><summary>Wiederkehrende Suche</summary><small>Branche, Land, Region und Trefferzahl aus den Feldern oben. Maximal ein Lauf pro ausgewähltem Tag.</small>
+<div class=flex><label><input id=rd0 type=checkbox checked> Mo</label><label><input id=rd1 type=checkbox checked> Di</label><label><input id=rd2 type=checkbox checked> Mi</label><label><input id=rd3 type=checkbox checked> Do</label><label><input id=rd4 type=checkbox checked> Fr</label><label><input id=rd5 type=checkbox > Sa</label><label><input id=rd6 type=checkbox > So</label></div>
+<label>Ab Uhrzeit · Berlin<input id=rAt type=time required value="06:00"></label>
+<label>Apify-Planbudget pro Monat (USD)<input id=rUsd type=number min=2 max=10000 step=1 required value=20></label>
+<label>MailVeri-Prüfungen pro Monat<input id=rChecks type=number min=1 max=50000 step=1 required value=200></label>
+<small id=rEstimate></small><small>Je Plan und Kalendermonat. Wir reservieren pro Lauf 2 USD und die volle Prüfzahl, auch bei Fehlern. Die tatsächliche Rechnung kann abweichen. Einzelaufträge zählen separat.</small>
+<button id=rSchedule class=primary>Zeitplan pausiert speichern</button> <button id=rReset hidden>Abbrechen</button></details></article>
+<section><div id=rPlans></div><div class=bar><h2>Aufträge</h2><small id=rTime></small></div><div id=rJobs></div>
 <small>n8n prüft alle fünf Minuten auf neue Aufträge. Die Trefferzahl ist eine Obergrenze. Bekannte Firmen ohne Kontakt werden bei einem erneuten Treffer nochmals geprüft. Gesperrte Domains bleiben ausgeschlossen.</small></section></div></main></div>
 <dialog id=cDialog aria-labelledby=cName><div class=bar><strong>Kontaktprüfung</strong><button id=cClose>Schließen</button></div><h2 id=cName></h2><small id=cDetails></small><a id=cSource target=_blank rel="noopener noreferrer">Originalquelle öffnen ↗</a>
 <label>E-Mail<input type=email id=cEmail maxlength=254 required></label><label>Prüfnotiz<textarea id=cNote rows=3 maxlength=1500 placeholder="Zuordnung und Nachweis dokumentieren"></textarea></label>
@@ -498,8 +511,8 @@ let researchData=null,rSeq=0,rLoading=false,rTimer=null;
 function leaveResearch(){
  clearInterval(rTimer);rSeq++;rLoading=false;researchData=null;
  e('research').hidden=true;e('rOpen').className='';
- for(const k of ['rJobs','rSector','rCountry','rInfo','rTime'])e(k).replaceChildren();
- e('rSearch').value='';e('rRegion').value='';e('rQty').value='20';
+ for(const k of ['rPlans','rJobs','rSector','rCountry','rInfo','rTime'])e(k).replaceChildren();
+ e('rSearch').value='';e('rRegion').value='';e('rQty').value='20';rEdit(null);e('rRepeat').open=false;
 }
 function sectors(){
  if(!researchData)return;
@@ -509,12 +522,56 @@ function sectors(){
  for(const [id,n,g] of hits)addOption(sel,n+' · '+g,id);
  if(hits.length===1)sel.value=hits[0][0];else if(hits.some(i=>i[0]===prev))sel.value=prev;
 }
+const rDays=['Mo','Di','Mi','Do','Fr','Sa','So'];
+let rEditing=null;
+function rEstimate(){
+ const q=Number(e('rQty').value),n=Math.min(Math.floor(Number(e('rUsd').value)/2),Math.floor(Number(e('rChecks').value)/q));
+ put('rEstimate',q>0&&n>0?'Budget für höchstens '+n+' Läufe im Monat.':'Budget für mindestens einen vollständigen Lauf erforderlich.')
+}
+function rEdit(s){
+ rEditing=s;
+ for(const id of ['rSearch','rSector','rCountry','rRegion','rDraft'])e(id).disabled=!!s;
+ e('rReset').hidden=!s;put('rSchedule',s?'Änderungen speichern':'Zeitplan pausiert speichern');
+ if(s){
+ e('rSearch').value='';sectors();e('rSector').value=String(s.industry_id);e('rCountry').value=s.country;e('rRegion').value=s.region;e('rQty').value=s.qty;e('rRepeat').open=true
+ }
+ e('rAt').value=s?s.at_time.slice(0,5):'06:00';e('rUsd').value=s?s.usd:20;e('rChecks').value=s?s.checks:200;
+ rDays.forEach((_,i)=>e('rd'+i).checked=s?s.days.includes(i+1):i<5);
+ rEstimate();if(s)e('rRepeat').scrollIntoView?.({block:'center'})
+}
+for(const id of ['rChecks','rQty','rUsd'])e(id).oninput=rEstimate;
+e('rReset').onclick=()=>rEdit(null);
+e('rSchedule').onclick=()=>{
+ const days=rDays.flatMap((_,i)=>e('rd'+i).checked?[i+1]:[]);
+ if(!researchData||!e('rSector').value||!e('rCountry').value||!days.length||!['rQty','rAt','rUsd','rChecks'].every(id=>e(id).reportValidity())||+e('rChecks').value<+e('rQty').value){put('rInfo','Branche, Wochentage, Uhrzeit und Budget für mindestens einen Lauf prüfen.');return}
+ researchCall(rEditing?'edit_schedule':'schedule',{industry:e('rSector').value,country:e('rCountry').value,region:e('rRegion').value.trim(),qty:+e('rQty').value,days,time:e('rAt').value,usd:+e('rUsd').value,checks:+e('rChecks').value,id:rEditing?.id,rev:rEditing?.revision})
+};
+function renderSchedules(){
+ const box=e('rPlans');box.replaceChildren();const plans=researchData.schedules||[];
+ if(plans.length)box.append(node('h2','Zeitpläne'));
+ for(const s of plans){
+ const card=node('div',''),bar=node('div','','bar'),left=Math.max(0,Math.min(Math.floor((s.usd-s.spent)/2),Math.floor((s.checks-s.reserved)/s.qty)));
+ bar.append(node('h3',s.name),node('span',!s.enabled?'Pausiert':!s.available?'Nicht verfügbar':!left?'Monatslimit':'Aktiv','pill '+(s.enabled&&left&&s.available?'s2':'s1')));
+ card.append(bar,node('small',[s.country,s.region,'bis '+s.qty+' Treffer'].filter(Boolean).join(' · ')),node('strong',s.days.map(n=>rDays[n-1]).join(', ')+' ab '+s.at_time.slice(0,5)+' Uhr'));
+ if(s.enabled&&s.available&&s.due)card.append(node('small','Nächster Termin ab '+stamp(s.due)+' · Berlin'));
+ const meter=node('progress','');meter.max=1;meter.value=Math.max(s.spent/s.usd,s.reserved/s.checks);
+ card.append(node('small','Diesen Monat reserviert · '+s.spent+' / '+s.usd+' USD und '+s.reserved+' / '+s.checks+' Prüfungen'),meter,node('small',s.used_checks+' Prüfergebnisse · Budget für '+left+' weitere Läufe'));
+ function action(title,fn){const b=node('button',title);b.onclick=fn;card.append(b)}
+ if(s.enabled)action('Pausieren',()=>researchCall('pause',{id:s.id}));
+ else if(s.mine){
+ action('Bearbeiten',()=>rEdit(s));
+ if(s.available)action('Aktivieren',()=>{if(confirm(s.name+' · '+s.country+' '+s.region+' · '+s.days.map(n=>rDays[n-1]).join(', ')+' ab '+s.at_time.slice(0,5)+' Uhr. Monatlich bis '+s.usd+' USD Apify-Planbudget und '+s.checks+' MailVeri-Prüfungen nach Tarif. Kostenpflichtige Wiederholung aktivieren?'))researchCall('resume',{id:s.id,rev:s.revision,confirm:'monthly_providers'})})
+ }
+ box.append(card)
+ }
+}
 function renderJobs(){
+ renderSchedules();
  const list=e('rJobs');list.replaceChildren();
  if(!researchData.jobs.length)list.append(node('p','Noch keine Aufträge. Speichere zuerst einen Entwurf.','measure'));
  for(const j of researchData.jobs){
  const card=node('div',''),top=node('div','','bar');
- top.append(node('h3',j.name),node('span',j.stage,'pill '+(j.stage==='Fertig'?'s2':j.stage==='Fehler'?'':'s1')));
+ top.append(node('h3',j.name+(j.schedule_id?' · Zeitplan':'')),node('span',j.stage,'pill '+(j.stage==='Fertig'?'s2':j.stage==='Fehler'?'':'s1')));
  card.append(top,node('small',[j.country,j.region,'bis '+j.qty+' Treffer',stamp(j.created_at)].filter(Boolean).join(' · ')));
  if(!['Entwurf','Abgebrochen','Wartet'].includes(j.stage))card.append(node('p',j.found+' Domains · '+j.added+' neue Firmen · '+j.contacts+' im Lauf gefunden · '+j.checked+' geprüft · '+j.valid+' technisch gültig','measure'));
  if(j.targets>0)card.append(node('p',j.covered+' von '+j.targets+' Firmen mit Kontakt · '+(j.targets-j.covered)+' ohne Kontakt · '+Math.max(0,j.targets-j.added)+' erneut recherchiert','measure'));
@@ -545,10 +602,11 @@ async function researchCall(action='list',payload={},quiet=false){
  try{
  const response=await fetch(base+'/rest/v1/rpc/waw_research_panel',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({p_action:action,p_data:payload})});
  const data=await response.json();if(seq!==rSeq)return;
- if(!response.ok){put('rInfo',data.code==='23505'?'Eine Recherche mit derselben Branche und Region läuft bereits.':'Auftrag konnte nicht verarbeitet werden. Bitte aktualisieren und Anmeldung prüfen.');return}
+ if(!response.ok){put('rInfo',data.code==='23505'?'Für diese Auswahl existiert bereits ein Plan oder laufender Auftrag.':'Auftrag konnte nicht verarbeitet werden. Bitte aktualisieren und Anmeldung prüfen.');return}
  const first=!researchData;researchData=data;
  if(first){sectors();for(const c of data.countries)addOption(e('rCountry'),c.name,c.code);e('rCountry').value='DE'}
- renderJobs();if(!quiet)put('rInfo',({draft:'Entwurf gespeichert. Noch keine Recherche gestartet.',start:'Auftrag eingereiht. Ergebnisse erscheinen hier automatisch.',cancel:'Auftrag abgebrochen.'})[action]||'')
+ if(['edit_schedule','schedule','resume'].includes(action))rEdit(null);
+ renderJobs();if(!quiet)put('rInfo',({schedule:'Zeitplan gespeichert und pausiert.',edit_schedule:'Geändert. Zeitplan bleibt pausiert.',pause:'Pausiert. Bereits gestartete Läufe können noch Kosten verursachen.',resume:'Zeitplan aktiviert. n8n prüft alle fünf Minuten.',draft:'Entwurf gespeichert. Noch keine Recherche gestartet.',start:'Auftrag eingereiht. Ergebnisse erscheinen hier automatisch.',cancel:'Auftrag abgebrochen.'})[action]||'')
  }catch{if(seq===rSeq)put('rInfo','Verbindung unterbrochen. Vor erneutem Start bitte aktualisieren.')}
  finally{if(seq===rSeq)rLoading=false}
 }
@@ -556,7 +614,7 @@ e('rOpen').onclick=()=>{
  if(!e('research').hidden||busy||!discard()||!ok())return;
  if(dirty())detail(cur);forgetNews();e('fleet').hidden=true;e('research').hidden=false;
  for(const id of ['all','work','later'])e(id).className='';
- e('rOpen').className='on';researchCall();rTimer=setInterval(()=>{if(!document.hidden&&researchData?.jobs.some(j=>['Wartet','Firmensuche','Webseiten','Validierung'].includes(j.stage)))researchCall('list',{},true)},20000)
+ e('rOpen').className='on';researchCall();rTimer=setInterval(()=>{if(!document.hidden&&!rEditing&&(researchData?.schedules?.some(s=>s.enabled)||researchData?.jobs.some(j=>['Wartet','Firmensuche','Webseiten','Validierung'].includes(j.stage))))researchCall('list',{},true)},20000)
 };
 e('rSearch').oninput=sectors;e('rReload').onclick=()=>researchCall();
 e('rDraft').onclick=()=>{
