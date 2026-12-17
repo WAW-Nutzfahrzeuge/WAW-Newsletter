@@ -306,20 +306,27 @@ function populate(){
  for(const i of desk.industries)addOption(sel,i.name+' · '+i.group,i.id)
  }
 }
+function branchText(id){const i=sectorMap.get(id);return i?.active?desk.catalog?.find(t=>t.code===i.branch_code):null}
+function useBranch(id){const t=branchText(id);if(t)editPlan({...t,name:sector(id).slice(0,148),industry_id:id,branch_code:t.code},true)}
 function nList(){
  const box=e('nRows'),tab=e('nTabs');box.replaceChildren();tab.replaceChildren();
- for(const [k,name] of Object.entries({plans:'Arbeitsfassungen',templates:'Vorlagen',industries:'Branchen',contacts:'Kontakte'})){
+ for(const [k,name] of Object.entries({plans:'Arbeitsfassungen',templates:'Kampagnenvorlagen',industries:'Branchen & Texte',contacts:'Kontakte'})){
  const b=node('button',name,k===modeN?'on':'');b.append(node('strong',desk[k].length));b.onclick=()=>nSwitch(k);tab.append(b)}
  const id=e('nIndustry').value,q=e('nFind').value.trim().toLowerCase();
  e("cFilter").hidden=modeN!=="contacts";const cf=e("cFilter").value;
- const rows=desk[modeN].filter(r=>(modeN!=="contacts"||!cf||cf===(r.blocked?"blocked":r.reviewed?"done":"open")||(cf==="ready"&&!r.blocked&&!r.reviewed&&r.validation==="valid"))&&(!id||(modeN==='industries'?r.id:r.industry_id)===id)&&[r.name,r.email,r.city,r.group,r.subject,r.stage,sector(r.industry_id)].join(' ').toLowerCase().includes(q));
+ const rows=desk[modeN].filter(r=>(modeN!=="contacts"||!cf||cf===(r.blocked?"blocked":r.reviewed?"done":"open")||(cf==="ready"&&!r.blocked&&!r.reviewed&&r.validation==="valid"))&&(!id||(modeN==='industries'?r.id:r.industry_id)===id)&&[r.name,r.email,r.city,r.group,modeN==='industries'?branchText(r.id)?.label:'',r.subject,r.stage,sector(r.industry_id)].join(' ').toLowerCase().includes(q));
  put('nCount',rows.length+' Treffer');
- if(!rows.length)box.append(node('p',modeN==='plans'&&!q&&!id?'Noch keine Arbeitsfassungen. Wähle eine Vorlage oder erstelle einen neuen Entwurf.':'Keine passenden Einträge.','filters'));
+ if(modeN==='templates'&&desk.catalog?.length){
+ const t=branchText(id),b=node('button',t?'Text öffnen':'Branche auswählen');
+ b.onclick=()=>t?useBranch(id):nSwitch('industries');
+ const line=node('div','');line.append(node('strong',t?.label||'Branchenanschreiben'),node('span',t?.subject||desk.catalog.length+' Erstanschreiben'),node('small','Entwurf'),b);box.append(line)
+ }
+ if(!rows.length&&!(modeN==='templates'&&desk.catalog?.length))box.append(node('p',modeN==='plans'&&!q&&!id?'Noch keine Arbeitsfassungen. Wähle eine Vorlage oder erstelle einen neuen Entwurf.':'Keine passenden Einträge.','filters'));
  for(const r of rows){
  const row=node('div',''),cell=node('div',''),label=(name,sub)=>cell.append(node('strong',name||'Ohne Namen'),node('small',sub||'')),button=(name,fn)=>{const b=node('button',name);b.onclick=fn;return b};
  row.append(cell);
  if(modeN==='industries'){
- label(r.name,r.group);row.append(node('span',matching(r.id).length+' Kontakte'),node('span',r.active?'Aktiv':'Inaktiv'),button('Vorlagen',()=>nSwitch('templates',r.id)));
+ const t=branchText(r.id);label(r.name,r.group);row.append(node('span',matching(r.id).length+' Kontakte'),node('span',t?.label||(r.active?'Ohne Zuordnung':'Inaktiv')),t?button('Text öffnen',()=>useBranch(r.id)):button('Vorlagen',()=>nSwitch('templates',r.id)));
  }else if(modeN==='contacts'){
  label(r.name,r.email);const flag=r.blocked?'Gesperrt':r.reviewed?'Intern geprüft':r.eligibility==='review_required'||r.company_status==='review_required'?'Prüfung erforderlich':'Status prüfen';
  row.append(node('span',[sector(r.industry_id),r.city,r.country].filter(Boolean).join(' · ')),node('span',flag+' · '+(({valid:'Validiert',unknown:'Ungeprüft',catch_all:'Catch-all',invalid:'Ungültig'})[r.validation]||r.validation||'Ungeprüft')),button(r.blocked?'Ansehen':'Prüfen',()=>contactEdit(r)));
@@ -339,12 +346,12 @@ function preview(){
 }
 function editPlan(r={},tpl=false){
  if(!desk||!discard())return;
- editing=tpl?{source_template:r.id}:r;
+ editing=tpl?{source_template:r.id,branch_code:r.branch_code}:r;
  e('nBrowser').hidden=true;e('nEditor').hidden=false;
- put('nTitle',tpl?'Kopie von Version '+r.version:r.id?'Arbeitsfassung bearbeiten':'Neue Kampagne planen');
+ put('nTitle',tpl&&r.branch_code?r.label:tpl?'Kopie von Version '+r.version:r.id?'Arbeitsfassung bearbeiten':'Neue Kampagne planen');
  const vals=[r.name||'',r.industry_id||e('nIndustry').value||'',tpl?'Entwurf':r.stage||'Entwurf',r.daily_limit||1,r.subject||' | W.A.W Nutzfahrzeuge Hamburg und Talkau',r.message||''];
  nFields.forEach((id,i)=>e(id).value=vals[i]);
- e('nSector').disabled=!!editing.source_template;
+ e('nSector').disabled=!!(editing.source_template||editing.branch_code);
  baseline=nSnap();put('nAlert','Nur interne Textfassung. Originalvorlagen und Versand bleiben unverändert.');preview();
 }
 async function requestNews(plan){
@@ -356,10 +363,10 @@ async function requestNews(plan){
  const r=await fetch(base+'/rest/v1/rpc/waw_newsdesk',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(plan?{p_plan:plan}:{})});
  const data=await r.json();if(seq!==epoch)return;
  if(!r.ok){put('nAlert',data.message==='stale'?'Diese Fassung wurde zwischenzeitlich geändert. Text kopieren und neu laden.':'Zugriff oder Speicherung fehlgeschlagen. Bitte Anmeldung prüfen.');return}
- desk={plans:data.plans||[],industries:data.industries||[],contacts:data.contacts||[],templates:data.templates||[]};
+ desk={catalog:data.catalog||[],plans:data.plans||[],industries:data.industries||[],contacts:data.contacts||[],templates:data.templates||[]};
  editing=null;populate();nBusy=false;if(pendingSector){nSwitch('contacts',pendingSector);pendingSector=null}else nSwitch(plan?'plans':modeN);put('nAlert',plan?'Arbeitsfassung gespeichert. Keine E-Mail verschickt.':'')
  }catch{if(seq===epoch)put('nAlert','Verbindung fehlgeschlagen. Bitte Eingaben sichern und aktualisieren.')}
- finally{if(seq===epoch){nBusy=false;e('nSave').disabled=false;nFields.forEach(k=>e(k).disabled=false);e('nSector').disabled=!!editing?.source_template}}
+ finally{if(seq===epoch){nBusy=false;e('nSave').disabled=false;nFields.forEach(k=>e(k).disabled=false);e('nSector').disabled=!!(editing?.source_template||editing?.branch_code)}}
 }
 e('nOpen').onclick=()=>{
  if(!e('news').hidden||busy||!ok())return;
@@ -373,13 +380,21 @@ for(const [id,s] of [['all','Alle'],['work','In Prüfung'],['later','Zurückgest
 e('nFind').oninput=e('nIndustry').onchange=()=>{if(desk)nList()};
 e('nBack').onclick=()=>nSwitch(modeN);
 e('nRefresh').onclick=()=>{if(document.querySelector('#login')&&discard())requestNews()};
-e('nNew').onclick=()=>editPlan();
+e('nNew').onclick=()=>branchText(e('nIndustry').value)?useBranch(e('nIndustry').value):editPlan();
 for(const id of nFields)e(id).oninput=preview;
+e('nSector').onchange=()=>{
+ if(!editing||editing.id||editing.source_template||e('nSector').disabled)return;
+ const id=e('nSector').value,t=branchText(id);
+ if(!t){if(editing.branch_code)e('nSector').value=editing.industry_id;preview();return}
+ if((e('nBody').value.trim()||!['','| W.A.W Nutzfahrzeuge Hamburg und Talkau'].includes(e('nSubject').value.trim()))&&!confirm('Betreff und Nachricht durch den Branchentext ersetzen?')){if(editing.branch_code)e('nSector').value=editing.industry_id;preview();return}
+ if(!e('nName').value||e('nName').value===sector(editing.industry_id).slice(0,148))e('nName').value=sector(id).slice(0,148);
+ editing={...editing,branch_code:t.code,industry_id:id};e('nSubject').value=t.subject;e('nBody').value=t.message;put('nTitle',t.label);preview()
+};
 e('nSave').onclick=()=>{
  if(!editing||nBusy)return;
  for(const id of nFields)if(!e(id).value.trim()||!e(id).reportValidity()){put('nAlert','Bitte alle Felder vollständig ausfüllen.');e(id).focus();return}
  const [name,industry_id,stage,limit,subject,message]=nFields.map(id=>e(id).value.trim());
- requestNews({id:editing.id||null,revision:editing.revision,source_template:editing.source_template||null,name,industry_id,stage,daily_limit:Number(limit),subject,message})
+ requestNews({id:editing.id||null,revision:editing.revision,branch_code:editing.branch_code||null,source_template:editing.source_template||null,name,industry_id,stage,daily_limit:Number(limit),subject,message})
 };
 let researchData=null,rSeq=0,rLoading=false,rTimer=null;
 function leaveResearch(){
