@@ -58,6 +58,20 @@ body:has(#login:not([hidden])){min-height:100svh;display:grid;place-items:center
 dialog{background:#101f2c;color:white;border:0;border-radius:16px;max-width:94vw;padding:16px}
 dialog::backdrop{background:#07101bd9}dialog canvas{display:block;max-height:70vh;max-width:82vw;margin:auto}
 dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12px}
+#recordBtn{width:100%;margin:12px 0 0;background:#162f43;color:white;border:0;display:flex;justify-content:space-between}
+#record{width:min(980px,94vw);padding:0;background:#f4f7f9;color:#142d40;max-height:90svh;overflow:auto;overscroll-behavior:contain}
+#record .cap{background:#10283c;color:white;padding:22px 26px;position:sticky;top:0;z-index:1}
+#record h2{margin:0;overflow-wrap:anywhere}#record .cap small{color:#a7d6d5}
+#record .bar{margin:0}#record .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-top:16px}
+#record .tabs button[aria-pressed=true]{color:#10283c;background:#a5dfd4}
+#record .paper{padding:24px;overflow-wrap:anywhere}
+#record .entry{padding:18px;background:white;border-radius:10px;border:1px solid #dfe7ed;border-left:3px solid #198579;margin:0 0 14px}
+#record .entry.sent{border-left-color:#5886bf}
+#record .entry h3{margin:8px 0;font-size:16px}#record .entry pre{max-width:100%;margin-bottom:4px}#record a{display:inline-block;margin-top:12px;color:#0b7069;font-weight:600}
+#record .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px}
+#record .facts div{display:grid;align-content:start}
+#record .disclaimer{margin-bottom:16px;color:#536879;font-size:13px}
+@media(max-width:600px){#record .cap,#record .paper{padding:14px}#record button{font-size:13px;padding:8px}#record .facts{grid-template-columns:1fr 1fr}}
 </style>
 <form id=login>
 <div class="brand"><div><strong>W.A.W.</strong><small>Nutzfahrzeuge</small></div>
@@ -78,7 +92,10 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 <main><div class=bar><div><h1>Fahrzeugangebote</h1><p class=muted id=updated></p></div><button id=reload>↻ Aktualisieren</button></div>
 <div id=stats></div><p id=msg role=status></p>
 <div class=grid><section><div class="flex filters"><input type=search id=q placeholder="Fahrzeug, Ort oder Absender" aria-label="Suche"><select id=filter aria-label="Prüfstatus filtern"><option>Alle</option><option>Offen</option><option>In Prüfung</option><option>Geprüft</option><option>Zurückgestellt</option></select><select id=sort aria-label="Sortierung"><option>Neueste</option><option>Preis aufsteigend</option><option>Preis absteigend</option></select><label><input id=real type=checkbox> Ohne Tests</label></div><small id=count></small><div id=list></div></section>
-<article id=panel hidden><small id=meta></small><h2 id=title></h2><p id=sender class=muted></p><div class=prices id=prices></div><p id=hint class=muted></p>
+<article id=panel hidden><small id=meta></small><h2 id=title></h2><p id=sender class=muted></p><button id=recordBtn>Fahrzeugakte öffnen <span aria-hidden=true>↗</span></button>
+<dialog id=record aria-labelledby=recordTitle><div class=cap><div class=bar><div><small>FAHRZEUGAKTE</small><h2 id=recordTitle></h2></div><button id=dismiss>Schließen</button></div>
+<div class=tabs><button id=factsTab>Fahrzeug</button><button id=mailTab>E-Mail-Verlauf</button><button id=logTab>Bearbeitung</button></div></div>
+<div class=paper id=recordBody aria-live=polite></div></dialog><div class=prices id=prices></div><p id=hint class=muted></p>
 <label>Interne Notiz<textarea id=note rows=3 maxlength=3000 placeholder="Zustand, Preis und nächste Schritte"></textarea></label>
 <div class=flex><select id=state aria-label="Prüfstatus"><option>Offen</option><option>In Prüfung</option><option>Geprüft</option><option>Zurückgestellt</option></select><button id=save class=primary>Prüfung speichern</button></div>
 <p class=muted>Nur intern. Beim Speichern wird keine Nachricht versendet.</p>
@@ -118,8 +135,60 @@ function detail(x){
 }
 e('all').onclick=()=>apply('Alle');e('work').onclick=()=>apply('In Prüfung');e('later').onclick=()=>apply('Zurückgestellt');
 for(let id of ['filter','real','sort'])e(id).onchange=list;
+let recordSeq=0,recordData=null,recordTab='facts';
+function clearRecord(){
+ recordSeq++;recordData=null;put('mailTab','E-Mail-Verlauf');put('logTab','Bearbeitung');
+ if(e('record').open)e('record').close();
+ e('recordBody').replaceChildren();put('recordTitle','')
+}
+const stamp=t=>new Date(t).toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Berlin'});
+function renderRecord(tab){
+ if(!cur)return;
+ recordTab=tab;
+ for(const id of ['facts','mail','log'])e(id+'Tab').setAttribute('aria-pressed',String(tab===id));
+ const area=e('recordBody');area.replaceChildren();e('record').scrollTop=0;
+ if(tab==='facts'){
+ const x=cur,v=x.v,box=node('div','','entry facts');
+ for(const [label,val] of [['Eingang',stamp(x.date)],['Anbieter',x.email],['Fahrzeugart',v.art],['Baujahr',v.baujahr],['Kilometerstand',v.km?Number(v.km).toLocaleString('de-DE')+' km':null],['Achsformel',v.achsen],['Abholort',v.ort],['Zustand',v.zustand],['Wunschpreis',money(v.preis_eur)+(v.netto===true?' netto':v.netto===false?' brutto':'')],['Einkaufsgrenze',x.lo?money(x.lo)+' – '+money(x.hi):null],['Verkauf geschätzt',money(x.sale)],['Status',x.state]]){
+ const part=node('div','');part.append(node('small',label),node('strong',val||'Offen'));box.append(part)}
+ area.append(box,node('strong','Gespeicherte Notiz'),node('pre',x.note||'Keine Notiz hinterlegt.'));return
+ }
+ if(!recordData){area.append(node('p','Verlauf wird geladen …'));return}
+ if(recordData.error){area.append(node('p',recordData.error));return}
+ const mail=tab==='mail',rows=mail?recordData.mail:recordData.events;
+ area.append(node('p',mail?'Zugeordnete Nachrichten · Neueste zuerst. Originale und Anhänge sind in Outlook verfügbar.':'Gespeicherte Änderungen und Bewertungen · Neueste zuerst.','disclaimer'));
+ if(!rows.length)area.append(node('p','Noch keine Einträge.'));
+ for(const item of rows){
+ const box=node('div','',item.outgoing?'entry sent':'entry');
+ if(mail){
+ box.append(node('small',(item.outgoing?'Ausgang · W.A.W.':'Eingang · '+cur.email)+' · '+stamp(item.dt)),node('h3',item.subject||'Ohne Betreff'),node('pre',item.body??'Mailtext wird noch abgeglichen.'));
+ if(item.link){try{const u=new URL(item.link);if(['https://outlook.office.com','https://outlook.office365.com','https://outlook.cloud.microsoft'].includes(u.origin)){const a=node('a','In Outlook öffnen ↗');a.href=u.href;a.rel='noopener noreferrer';a.target='_blank';box.append(a)}}catch{}}
+ }else{
+ const actor=item.state?(item.initial?'Übernommener Stand':item.editor||'Intern'):'Automatische Bewertung';
+ const action=!item.state?'Fahrzeugbewertung':item.previous_state&&item.previous_state!==item.state?item.previous_state+' → '+item.state:item.state;
+ box.append(node('small',stamp(item.dt)+' · '+actor),node('h3',action),node('pre',item.state?(item.note||'Keine Notiz'):item.assessment||'Bewertung erfasst.'));
+ }
+ area.append(box)
+ }
+}
+for(const t of ['facts','mail','log'])e(t+'Tab').onclick=()=>renderRecord(t);
+e('dismiss').onclick=clearRecord;
+e('record').oncancel=clearRecord;
+e('recordBtn').onclick=async()=>{
+ if(!cur||busy)return;
+ const seq=++recordSeq;recordData=null;put('recordTitle',title(cur));renderRecord('facts');e('record').showModal();
+ if(!document.querySelector('#login')){recordData={error:'Mailverlauf und Historie sind nur im angemeldeten Portal verfügbar.'};return}
+ try{
+ const r=await fetch(base+'/rest/v1/rpc/waw_vehicle_history',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({p_id:cur.id})});
+ if(!r.ok)throw Error();
+ const data=await r.json();if(seq!==recordSeq)return;
+ recordData=data;put('mailTab','E-Mail-Verlauf ('+data.mail.length+')');put('logTab','Bearbeitung ('+data.events.length+')');
+ }catch{if(seq!==recordSeq)return;recordData={error:'Verlauf konnte nicht geladen werden. Bitte erneut anmelden und versuchen.'}}
+ if(recordTab!=='facts')renderRecord(recordTab)
+};
 let pictureRequest=0;
 function resetPhotos(){
+ clearRecord();
  pictureRequest++;
  e('thumbs').replaceChildren();e('big').replaceChildren();
  if(e('viewer').open)e('viewer').close();
