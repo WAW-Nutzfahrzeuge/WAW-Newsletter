@@ -436,13 +436,52 @@ async function deliveryCall(p={op:'list'}){
  put('nAlert',({list:'',save:'Regeln gespeichert.',stop:'Not-Aus aktiv. Neue Versandvorgänge sind gesperrt.',pause:'Kampagne pausiert.',start:'Kampagne aktiviert.'})[p.op])
  }catch{if(active())put('nAlert','Status unklar. Bitte aktualisieren und erneut prüfen.')}
 }
+function pilotPanel(box){
+ const panel=node('section','','delivery'),session=epoch;
+ box.append(panel);
+ let busy=false;
+ const live=()=>session===epoch&&panel.isConnected&&modeN==='delivery';
+ async function call(p={}){
+ if(busy||!live())return;
+ busy=true;
+ const status=node('p','Versandliste wird geladen …','summary');panel.prepend(status);
+ try{
+ const res=await fetch(base+'/rest/v1/rpc/waw_outbox_v2',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({p})});
+ const d=await res.json();if(!live())return;
+ if(!res.ok){status.textContent=({OFF:'Versand gesperrt.',PROOF:'Direkt angegebene Adresse und Nachweis prüfen.',BLOCKED:'Kontakt gesperrt, ungeprüft oder bereits eingeplant.',STALE:'Vorlage geändert. Bitte neu laden.',WAW_PILOT_TAGESLIMIT_ODER_OFFENER_JOB:'Tageslimit erreicht.'})[d.message]||'Aktion fehlgeschlagen. Bitte Liste neu laden und Status prüfen.';return}
+ const head=node('div','','bar'),reload=node('button','Aktualisieren'),preview=node('details',''),body=node('pre',d.body);
+ body.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.55';
+ preview.append(node('summary','Textvorschau · '+d.subject),body);
+ reload.onclick=()=>call();head.append(node('strong','Speditionen · Deutschland'),reload);
+ const send=node('button','Auswahl einplanen'),selected=new Map();
+ function counter(){send.disabled=!d.ready||!selected.size;send.textContent=selected.size+' von 10 einplanen'}
+ send.onclick=()=>{if(confirm(selected.size+' E-Mails verbindlich in die Versandliste aufnehmen?'))call({op:'queue',version:d.version,items:[...selected.values()]})};
+ panel.replaceChildren(head,node('p',(d.count?d.count+' bearbeitet · ':'')+(d.ready?'Versand aktiv':'Versand gesperrt')+' · '+d.rows.filter(r=>r.marked).length+' markierte Kontakte · Nur direkt angegebene Adressen mit ausdrücklicher Einwilligung für W.A.W-Ankauf freigeben.','summary'),preview,send);
+ counter();
+ for(const r of d.rows){
+ const row=node('details',''),line=node('summary',(r.marked?'★ ':'')+r.name+' · '+r.email+' · '+(r.queue|| (r.blocked?'Gesperrt':r.approved?'Freigegeben':'Prüfen')));
+ row.style.cssText='padding:14px 0;border-top:1px solid #80808040;overflow-wrap:anywhere';line.style.cursor='pointer';
+ const item={id:r.id,email:r.email},act=(op,extra={})=>call({op,version:d.version,items:[{...item,...extra}]});
+ row.append(line,node('p','MailVeri · '+(r.check||'offen')+(r.at?' · Geprüft '+new Date(r.at).toLocaleString('de-DE'):'')+(r.sent?' · Versand '+new Date(r.sent).toLocaleString('de-DE'):'')+(r.events?' · '+r.events:''),'summary'));
+ if(r.approved){
+ if(!r.queue&&!r.blocked){const label=node('label',' Für Versand auswählen'),check=node('input','');check.type='checkbox';check.onchange=()=>{if(check.checked&&selected.size>=10){check.checked=false;return}if(check.checked)selected.set(r.id,item);else selected.delete(r.id);counter()};label.prepend(check);row.append(label)}
+ const revoke=node('button','Freigabe zurückziehen','stop');revoke.onclick=()=>{if(confirm('Freigabe zurückziehen und offene Planung stornieren? Laufende Sendungen sind nicht rückholbar.'))act('revoke')};row.append(revoke);
+ }else if(!r.queue&&!r.blocked){
+ const form=node('form','','flex'),email=node('input',''),ref=node('input',''),label=node('label',' Ich habe die ausdrückliche Einwilligung für diese Ankaufsanfrage geprüft.'),ok=node('input',''),save=node('button','Freigabe speichern');
+ email.type='email';email.placeholder='Direkt mitgeteilte E-Mail';ref.placeholder='Nachweis, z. B. CRM-Vermerk mit Datum';ref.minLength=8;ref.maxLength=250;ok.type='checkbox';ok.required=email.required=ref.required=true;label.prepend(ok);form.append(email,ref,label,save);
+ form.onsubmit=ev=>{ev.preventDefault();act('approve',{provided:email.value,ref:ref.value,direct:ok.checked})};row.append(form)}
+ panel.append(row)}
+ }catch{if(live())status.textContent='Verbindung unterbrochen. Vor erneutem Einplanen neu laden.'}finally{busy=false}
+ }
+ call()
+}
 function renderDelivery(data){
  const box=e('nRows');box.replaceChildren();
  const top=node('section','','delivery'),bar=node('div','','bar'),stop=node('button','Not-Aus','stop');
  stop.onclick=()=>deliveryCall({op:'stop'});
  bar.append(node('strong',data.enabled?'Zentraler Versand eingeschaltet':'Versand zentral gesperrt'),stop);
- top.append(bar,node('p','Beide Pilotkampagnen zusammen dürfen höchstens eine Mail pro Tag versenden. Höhere Planwerte heben diese Grenze nicht auf.','summary'),node('small','Not-Aus pausiert aktive Kampagnen. Bereits an Outlook übergebene Nachrichten lassen sich hier nicht zurückholen. Änderungen vor dem Wechsel speichern.'));
- box.append(top);
+ top.append(bar,node('p','Beide Pilotkampagnen zusammen dürfen höchstens zehn Mails pro Tag versenden. Höhere Planwerte heben diese Grenze nicht auf.','summary'),node('small','Not-Aus pausiert aktive Kampagnen. Bereits an den Versanddienst übergebene Nachrichten lassen sich hier nicht zurückholen. Änderungen vor dem Wechsel speichern.'));
+ box.append(top);pilotPanel(box);
  for(const c of data.campaigns){
  const form=node('form','','delivery'),fields=node('div','','flex'),days=node('div','','flex'),buttons=node('div','','flex'),x=c.stats;
  form.append(node('strong',c.name),node('p',(({active:'Aktiv',draft:'Entwurf',paused:'Pausiert'})[c.state]||c.state)+' · '+c.window+' · Tageslimit '+c.limit),node('p','Heute gesendet '+x.today+' · Insgesamt gesendet '+x.sent+' · Geplant '+x.waiting+' · In Arbeit '+x.running+' · Fehler '+x.failed+' · Übersprungen oder abgebrochen '+x.skipped,'summary'));
