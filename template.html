@@ -188,7 +188,15 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 </div><div><div id=nTarget></div><small>TEXTVORSCHAU</small><h3 id=nPreviewSubject></h3><pre id=nPreview></pre></div></div>
 </article></main><main id=research hidden><div class=bar><div><h1>Firmenrecherche</h1><p class=muted>Firmen finden, Funktionsadressen prüfen und intern vormerken</p></div><button id=rReload>Aktualisieren</button></div>
 <p id=rInfo role=status></p>
-<div id=rLayout>
+<details id=bulkBox style="margin:15px 0;padding:18px;border:1px solid #879ba855;border-radius:14px">
+<summary style="cursor:pointer;font-weight:650">Firmenimport · CSV oder JSON</summary>
+<p>Bis zu 100.000 Eingabezeilen pro Berliner Kalendertag. Stündliche Verarbeitung im separaten Prüfbereich. Keine MailVeri-Abfrage und kein Versand.</p>
+<p>UTF-8 mit Kopfzeile <code>company;email;industry;country</code> oder JSON-Array mit denselben Feldern. Eine Firma pro Zeile. Für fehlende Branchen-IDs und Ländercodes gilt die Auswahl im Formular „Neuer Auftrag“.</p>
+<label>Datei<input id=bFile type=file accept=".csv,.json"></label>
+<label>Herkunft und Nutzungsnachweis<input id=bSource maxlength=180 placeholder="z. B. CRM-Export mit Referenz"></label>
+<label><input type=checkbox id=bRights> Wir dürfen diese Daten für die interne Recherche verarbeiten.</label>
+<div class=bar><button id=bStart>Import starten</button><button id=bReload>Status laden</button></div>
+<p role=status id=bMsg></p><p id=bStats></p><div id=bHistory style="max-height:360px;overflow:auto"></div></details><div id=rLayout>
 <article><h2>Neuer Auftrag</h2>
 <label>Branche suchen<input type=search id=rSearch placeholder="z. B. Dachdecker"></label>
 <label>Branche<select id=rSector></select></label>
@@ -596,7 +604,55 @@ e('nSave').onclick=()=>{
  requestNews({id:editing.id||null,revision:editing.revision,lang:e('nLang').value||'de',branch_code:editing.branch_code||null,source_template:editing.source_template||null,name,industry_id,stage,daily_limit:Number(limit),subject,message})
 };
 let researchData=null,rSeq=0,rLoading=false,rTimer=null;
-function leaveResearch(){
+let bulkEpoch=0;
+function bulkReset(){
+ bulkEpoch++;e('bulkBox').open=false;e('bFile').value=e('bSource').value='';e('bRights').checked=false;e('bStart').disabled=false;
+ for(const id of ['bMsg','bStats','bHistory'])e(id).replaceChildren()
+}
+function bulkCSV(s){
+ const lines=s.trim().split(/\r?\n/),sep=lines[0].includes(';')?';':',';
+ function read(l){
+ let a=[],x='',q=false;for(let i=0;i<l.length;i++){const c=l[i];if(c==='"'){if(q&&l[i+1]==='"'){x+='"';i++}else q=!q}else if(!q&&c===sep){a.push(x.trim());x=''}else x+=c}
+ if(q)throw Error('Anführungszeichen oder Zeilenumbruch prüfen.');return [...a,x.trim()]
+ }
+ const h=read(lines.shift()).map(x=>x.toLowerCase());if(!h.includes('email')||!h.includes('company'))throw Error('Kopfzeile mit company und email fehlt.');
+ return lines.filter(l=>l.trim()).map(l=>{const a=read(l);if(a.length!==h.length)throw Error('Spaltenzahl prüfen.');return Object.fromEntries(h.map((k,i)=>[k,a[i]]))})
+}
+async function bulkRPC(p,seq){
+ if(seq!==bulkEpoch||!token)throw Error('Sitzung beendet');
+ const r=await fetch(base+'/rest/v1/rpc/waw_bulk_v1',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({p})});
+ const d=await r.json();if(seq!==bulkEpoch)throw Error('Sitzung beendet');
+ if(!r.ok)throw Error(d.message==='DAY_CAP'?'Tageslimit erreicht. Morgen mit derselben Datei fortsetzen.':'Importanfrage fehlgeschlagen. Daten und Anmeldung prüfen.');return d
+}
+async function bulkList(before){
+ const seq=bulkEpoch;try{
+ const d=await bulkRPC({before},seq),box=e('bHistory');box.replaceChildren();
+ put('bStats','Heute eingelesen '+d.today+' / 100.000 · offen gesamt '+d.waiting+' · heute neu '+d.new+' · doppelt '+d.dup+' · ungültig oder gesperrt '+d.bad);
+ for(const j of d.jobs){
+ const row=node('details','');row.append(node('summary','#'+j.id+' · '+j.source_ref+' · '+j.qty+' Zeilen · '+(j.done?j.added+' neu, '+j.duplicates+' doppelt, '+j.bad+' ungültig, '+j.blocked+' gesperrt':'wartet')));
+ if(j.added)row.ontoggle=async()=>{if(!row.open||row.children.length>1)return;try{const rows=await bulkRPC({job:j.id},seq);const pre=node('pre',rows.map(x=>x.join(' · ')).join('\n'));pre.style.whiteSpace='pre-wrap';row.append(pre)}catch{if(seq===bulkEpoch)put('bMsg','Abruf fehlgeschlagen.')}};
+ box.append(row)}
+ if(d.jobs.length===20){const more=node('button','Ältere Importe');more.onclick=()=>bulkList(d.jobs.at(-1).id);box.append(more)}
+ }catch(err){if(seq===bulkEpoch)put('bMsg',err.message)}
+}
+e('bulkBox').ontoggle=()=>{if(e('bulkBox').open)bulkList()};
+e('bReload').onclick=()=>bulkList();
+e('bStart').onclick=async()=>{
+ const seq=bulkEpoch,file=e('bFile').files[0],source=e('bSource').value.trim(),industry=e('rSector').value,country=e('rCountry').value;
+ if(!file||file.size>40000000||source.length<5||!e('bRights').checked)return put('bMsg','Datei bis 40 MB wählen, Quelle eintragen und Nutzungsrecht bestätigen.');
+ e('bStart').disabled=true;let done=0,repeat=0;
+ try{
+ const s=(await file.text()).replace(/^\uFEFF/,''),raw=file.name.toLowerCase().endsWith('.json')?JSON.parse(s):bulkCSV(s);
+ if(!Array.isArray(raw)||!raw.length||raw.length>100000)throw Error('1 bis 100.000 Zeilen pro Datei.');
+ const rows=raw.map(x=>({company:String(x?.company??'').trim(),email:String(x?.email??'').trim().toLowerCase(),industry:String(x?.industry||industry),country:String(x?.country||country).trim().toUpperCase()}));
+ if(rows.some(x=>!x.industry||!x.country||x.company.length>250||x.email.length>254||x.industry.length>12||x.country.length!==2))throw Error('Branche, Länder und Feldlängen prüfen.');
+ if(seq!==bulkEpoch||!confirm(rows.length+' Zeilen intern importieren? Fehlende Werte werden ergänzt. Branche '+(industry||'–')+' · Land '+country))return;
+ for(let i=0;i<rows.length;i+=1000){const part=rows.slice(i,i+1000);const r=await bulkRPC({source,rights:true,rows:part},seq);done+=part.length;if(r.repeat)repeat+=part.length;put('bMsg',done+' / '+rows.length+' erfasst · '+repeat+' bereits übermittelt')}
+ e('bFile').value='';e('bRights').checked=false;await bulkList()
+ }catch(err){if(seq===bulkEpoch)put('bMsg',done+' Zeilen bestätigt. '+(err instanceof SyntaxError?'JSON prüfen.':err.message)+' Identische Blöcke werden beim erneuten Import erkannt.')}
+ finally{if(seq===bulkEpoch)e('bStart').disabled=false}
+};
+function leaveResearch(){bulkReset();
  clearInterval(rTimer);rSeq++;rLoading=false;researchData=null;
  e('research').hidden=true;e('rOpen').className='';
  for(const k of ['rPlans','rJobs','rSector','rCountry','rInfo','rTime'])e(k).replaceChildren();
