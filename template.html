@@ -475,20 +475,33 @@ function pilotPanel(box){
  if(!list){panel.append(node('p',g.lang?'Keine passende Versandvorlage im Pilotbetrieb.':'Sprache unter Kontakte prüfen. Ohne eindeutige Zuordnung bleibt der Versand gesperrt.','summary'));continue}
  const preview=node('details',''),body=node('pre',list.body);body.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.55';
  preview.append(node('summary','Textvorschau · '+list.subject),body);panel.append(preview);
+ const pending=list.rows.filter(r=>r.crawler&&!r.approved&&!r.blocked&&!r.queue&&['VALID','ROLE_ACCOUNT'].includes(r.check));
+ if(pending.length){
+ const group=node('details',''),input=node('textarea',''),submit=node('button','Nachweise zuordnen'),hint=node('p','','summary');
+ input.placeholder='E-Mail und Nachweisreferenz aus dem CRM';input.rows=4;input.style.width='100%';
+ group.append(node('summary','Vorhandene Einwilligungen gesammelt übernehmen'),node('p','Bis zu 10 Zeilen aus zwei CRM-Spalten einfügen. Pro Zeile die direkt angegebene E-Mail und die Referenz zur ausdrücklichen Einwilligung für W.A.W.-Ankaufsanfragen, getrennt durch Tab oder Semikolon.','summary'),input,submit,hint);
+ submit.onclick=()=>{
+ const items=[],seen=new Set(),lines=input.value.trim().split(/\r?\n/);
+ if(lines.length>10){hint.textContent='Maximal 10 Nachweise pro Vorgang.';return}
+ for(const [index,line] of lines.entries()){
+ const [provided,ref,...rest]=line.split(/[;\t]/).map(s=>s.trim()),mail=provided.toLowerCase(),r=pending.find(x=>x.email.toLowerCase()===mail);
+ if(!r||seen.has(mail)||rest.length||!ref||ref.length<8||ref.length>250){hint.textContent='Zeile '+(index+1)+' prüfen. Offene Adresse dieser Gruppe und Referenz mit 8–250 Zeichen erforderlich.';return}
+ seen.add(mail);items.push({id:r.id,email:r.email,provided,ref,direct:true})}
+ if(confirm('Für alle '+items.length+' Adressen liegen geprüfte Einwilligungen für W.A.W.-Ankaufsanfragen vor? Die Zuordnung löst keinen Versand aus.'))call({op:'approve',campaign:list.campaign,version:list.version,items})
+ };panel.append(group)}
  for(const r of list.rows.filter(x=>x.crawler&&['VALID','ROLE_ACCOUNT'].includes(x.check))){
- const row=node('details',''),line=node('summary',(r.marked?'★ ':'')+r.name+' · '+r.email+' · '+(r.queue|| (r.blocked?'Gesperrt':r.approved?'Freigegeben':'Prüfen')));
+ const row=node('details',''),line=node('summary',(r.marked?'★ ':'')+r.name+' · '+r.email+' · '+(r.queue|| (r.blocked?'Gesperrt':r.approved?'Einwilligung zugeordnet':'Nachweis offen')));
  row.style.cssText='padding:14px 0;border-top:1px solid #80808040;overflow-wrap:anywhere';line.style.cursor='pointer';
  const item={id:r.id,email:r.email},act=(op,extra={})=>call({op,campaign:list.campaign,version:list.version,items:[{...item,...extra}]});
  row.append(line,node('p','MailVeri · '+(r.check||'offen')+(r.at?' · Geprüft '+new Date(r.at).toLocaleString('de-DE'):'')+(r.sent?' · Versand '+new Date(r.sent).toLocaleString('de-DE'):'')+(r.events?' · '+r.events:''),'summary'));
  if(r.approved){
  if(!r.queue&&!r.blocked){approved++;if(list.ready){const x={item,list},check=node('input','');check.type='checkbox';check.setAttribute('aria-label',r.email+' auswählen');check.onclick=ev=>ev.stopPropagation();check.onchange=()=>{if(check.checked&&selected.size>=d.remaining){check.checked=false;return}if(check.checked)selected.set(r.id,x);else selected.delete(r.id);counter()};line.prepend(check);checks.push([check,x]);ready.push(x)}}
  const revoke=node('button','Freigabe zurückziehen','stop');revoke.onclick=()=>{if(confirm('Freigabe zurückziehen und offene Planung stornieren? Laufende Sendungen sind nicht rückholbar.'))act('revoke')};row.append(revoke);
- }else if(!r.queue&&!r.blocked){
- const form=node('form','','flex'),email=node('input',''),ref=node('input',''),label=node('label',' Ich habe die ausdrückliche Einwilligung für diese Ankaufsanfrage geprüft.'),ok=node('input',''),save=node('button','Freigabe speichern');
- email.type='email';email.placeholder='Direkt mitgeteilte E-Mail';ref.placeholder='Nachweis, z. B. CRM-Vermerk mit Datum';ref.minLength=8;ref.maxLength=250;ok.type='checkbox';ok.required=email.required=ref.required=true;label.prepend(ok);form.append(email,ref,label,save);
- form.onsubmit=ev=>{ev.preventDefault();act('approve',{provided:email.value,ref:ref.value,direct:ok.checked})};row.append(form)}
+ }else if(!r.queue&&!r.blocked)row.append(node('p','Kein zuordenbarer gültiger Einwilligungsnachweis.','summary'));
  panel.append(row)}}
- info.textContent=approved+' freigegeben und offen · '+Math.min(ready.length,d.remaining)+' einplanbar · '+d.remaining+' Plätze im Tageslimit.'+(!d.lists.some(l=>l.ready)?' Versand deaktiviert.':'')+(!approved?' Für die Freigabe den Kontakt aufklappen und die direkt mitgeteilte Adresse sowie den Einwilligungsnachweis eintragen.':'');counter();
+ info.textContent=approved+' mit gültigem Nachweis und offen · '+Math.min(ready.length,d.remaining)+' einplanbar · '+d.remaining+' Plätze im Tageslimit.'+(!d.lists.some(l=>l.ready)?' Versand deaktiviert.':' Versandfähige Kontakte sind vorausgewählt. Bitte die Empfängerliste vor dem Senden prüfen.');
+ if(ready.length&&d.remaining)pick.onclick();else counter();
+ if(p.op==='approve')panel.prepend(node('strong',d.count+' Nachweise zugeordnet. Kein Versand ausgelöst.'));
  }catch{if(live())status.textContent='Verbindung unterbrochen. Vor erneutem Einplanen neu laden.'}finally{busy=false}
  }
  call()
