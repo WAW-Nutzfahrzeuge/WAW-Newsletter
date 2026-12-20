@@ -454,31 +454,41 @@ function pilotPanel(box){
  busy=true;
  const status=node('p','Versandliste wird geladen …','summary');panel.prepend(status);
  try{
- const res=await fetch(base+'/rest/v1/rpc/waw_outbox_v2',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({p})});
+ const res=await fetch(base+'/rest/v1/rpc/waw_maildesk_v1',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({p})});
  const d=await res.json();if(!live())return;
  if(!res.ok){status.textContent=({OFF:'Versand gesperrt.',PROOF:'Direkt angegebene Adresse und Nachweis prüfen.',BLOCKED:'Kontakt gesperrt, ungeprüft oder bereits eingeplant.',STALE:'Vorlage geändert. Bitte neu laden.',WAW_PILOT_TAGESLIMIT_ODER_OFFENER_JOB:'Tageslimit erreicht.'})[d.message]||'Aktion fehlgeschlagen. Bitte Liste neu laden und Status prüfen.';return}
- const head=node('div','','bar'),reload=node('button','Aktualisieren'),preview=node('details',''),body=node('pre',d.body);
- body.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.55';
- preview.append(node('summary','Textvorschau · '+d.subject),body);
- reload.onclick=()=>call();head.append(node('strong','Speditionen · Deutschland'),reload);
- const send=node('button','Auswahl einplanen'),selected=new Map();
- function counter(){send.disabled=!d.ready||!selected.size;send.textContent=selected.size+' von 10 einplanen'}
- send.onclick=()=>{if(confirm(selected.size+' E-Mails verbindlich in die Versandliste aufnehmen?'))call({op:'queue',version:d.version,items:[...selected.values()]})};
- panel.replaceChildren(head,node('p',(d.count?d.count+' bearbeitet · ':'')+(d.ready?'Versand aktiv':'Versand gesperrt')+' · '+d.rows.filter(r=>r.marked).length+' markierte Kontakte · Nur direkt angegebene Adressen mit ausdrücklicher Einwilligung für W.A.W-Ankauf freigeben.','summary'),preview,send);
- counter();
- for(const r of d.rows){
+ const head=node('div','','bar'),reload=node('button','Aktualisieren');
+ const sum=k=>d.groups.reduce((n,g)=>n+g[k],0),all=sum('qty'),roles=sum('roles');
+ head.append(node('strong','Crawler · '+all+' technisch gültig'),reload);reload.onclick=()=>call();
+ const ready=[],selected=new Map(),checks=[],send=node('button','Senden'),pick=node('button','Alle auswählen'),actions=node('div','','flex'),info=node('p','','summary');
+ actions.append(pick,send);panel.replaceChildren(head,node('p',roles+' Funktionspostfächer · '+(all-roles)+' weitere gültige Adressen · MailVeri geprüft','summary'),info,actions);
+ if(p.op==='queue')panel.prepend(node('strong',d.count+' E-Mails eingeplant. Den Versandstatus siehst du nach dem Aktualisieren.'));
+ function counter(){send.disabled=!selected.size;send.textContent='Senden ('+selected.size+')';pick.disabled=!ready.length||!d.remaining;pick.textContent=selected.size?'Auswahl löschen':'Bis zu '+Math.min(d.remaining,ready.length)+' auswählen'}
+ pick.onclick=()=>{const clear=selected.size>0;selected.clear();for(const [cb,x] of checks){cb.checked=!clear&&selected.size<d.remaining;if(cb.checked)selected.set(x.item.id,x)}counter()};
+ send.onclick=()=>{if(busy||!selected.size)return;const batches=new Map();for(const {item,list} of selected.values()){if(!batches.has(list.campaign))batches.set(list.campaign,{campaign:list.campaign,version:list.version,items:[]});batches.get(list.campaign).items.push(item)}
+ const names=[...selected.values()].map(x=>x.item.email+' – '+x.list.subject).join('\n');
+ if(confirm('Diese '+selected.size+' E-Mails verbindlich für das nächste Versandfenster einplanen?\n\n'+names))call({op:'queue',batches:[...batches.values()]})};
+ let approved=0;
+ for(const g of d.groups){
+ const list=d.lists.find(l=>l.campaign===g.campaign);
+ panel.append(node('h3',g.title+' · '+g.qty));
+ if(!list){panel.append(node('p',g.lang?'Keine passende Versandvorlage im Pilotbetrieb.':'Sprache unter Kontakte prüfen. Ohne eindeutige Zuordnung bleibt der Versand gesperrt.','summary'));continue}
+ const preview=node('details',''),body=node('pre',list.body);body.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.55';
+ preview.append(node('summary','Textvorschau · '+list.subject),body);panel.append(preview);
+ for(const r of list.rows.filter(x=>x.crawler&&['VALID','ROLE_ACCOUNT'].includes(x.check))){
  const row=node('details',''),line=node('summary',(r.marked?'★ ':'')+r.name+' · '+r.email+' · '+(r.queue|| (r.blocked?'Gesperrt':r.approved?'Freigegeben':'Prüfen')));
  row.style.cssText='padding:14px 0;border-top:1px solid #80808040;overflow-wrap:anywhere';line.style.cursor='pointer';
- const item={id:r.id,email:r.email},act=(op,extra={})=>call({op,version:d.version,items:[{...item,...extra}]});
+ const item={id:r.id,email:r.email},act=(op,extra={})=>call({op,campaign:list.campaign,version:list.version,items:[{...item,...extra}]});
  row.append(line,node('p','MailVeri · '+(r.check||'offen')+(r.at?' · Geprüft '+new Date(r.at).toLocaleString('de-DE'):'')+(r.sent?' · Versand '+new Date(r.sent).toLocaleString('de-DE'):'')+(r.events?' · '+r.events:''),'summary'));
  if(r.approved){
- if(!r.queue&&!r.blocked){const label=node('label',' Für Versand auswählen'),check=node('input','');check.type='checkbox';check.onchange=()=>{if(check.checked&&selected.size>=10){check.checked=false;return}if(check.checked)selected.set(r.id,item);else selected.delete(r.id);counter()};label.prepend(check);row.append(label)}
+ if(!r.queue&&!r.blocked){approved++;if(list.ready){const x={item,list},check=node('input','');check.type='checkbox';check.setAttribute('aria-label',r.email+' auswählen');check.onclick=ev=>ev.stopPropagation();check.onchange=()=>{if(check.checked&&selected.size>=d.remaining){check.checked=false;return}if(check.checked)selected.set(r.id,x);else selected.delete(r.id);counter()};line.prepend(check);checks.push([check,x]);ready.push(x)}}
  const revoke=node('button','Freigabe zurückziehen','stop');revoke.onclick=()=>{if(confirm('Freigabe zurückziehen und offene Planung stornieren? Laufende Sendungen sind nicht rückholbar.'))act('revoke')};row.append(revoke);
  }else if(!r.queue&&!r.blocked){
  const form=node('form','','flex'),email=node('input',''),ref=node('input',''),label=node('label',' Ich habe die ausdrückliche Einwilligung für diese Ankaufsanfrage geprüft.'),ok=node('input',''),save=node('button','Freigabe speichern');
  email.type='email';email.placeholder='Direkt mitgeteilte E-Mail';ref.placeholder='Nachweis, z. B. CRM-Vermerk mit Datum';ref.minLength=8;ref.maxLength=250;ok.type='checkbox';ok.required=email.required=ref.required=true;label.prepend(ok);form.append(email,ref,label,save);
  form.onsubmit=ev=>{ev.preventDefault();act('approve',{provided:email.value,ref:ref.value,direct:ok.checked})};row.append(form)}
- panel.append(row)}
+ panel.append(row)}}
+ info.textContent=approved+' freigegeben und offen · '+Math.min(ready.length,d.remaining)+' einplanbar · '+d.remaining+' Plätze im Tageslimit.'+(!d.lists.some(l=>l.ready)?' Versand deaktiviert.':'')+(!approved?' Für die Freigabe den Kontakt aufklappen und die direkt mitgeteilte Adresse sowie den Einwilligungsnachweis eintragen.':'');counter();
  }catch{if(live())status.textContent='Verbindung unterbrochen. Vor erneutem Einplanen neu laden.'}finally{busy=false}
  }
  call()
