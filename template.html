@@ -187,7 +187,22 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 <button id=nSave class=primary>Arbeitsfassung speichern</button>
 </div><div><div id=nTarget></div><small>TEXTVORSCHAU</small><h3 id=nPreviewSubject></h3><pre id=nPreview></pre></div></div>
 </article></main><main id=research hidden><div class=bar><div><h1>Firmenrecherche</h1><p class=muted>Firmen finden, Funktionsadressen prüfen und intern vormerken</p></div><button id=rReload>Aktualisieren</button></div>
-<p id=rInfo role=status></p>
+<p id=rInfo role=status></p><article id=timedBox style="margin:16px 0;padding:20px;border:1px solid #879ba855;border-radius:16px">
+<div class=bar><h2>Automatische Firmenrecherche</h2><button id=tRefresh>Aktualisieren</button></div>
+<p id=tStatus role=status>Kein Lauf geladen</p><div id=tStats style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px"></div>
+<p id=tNote class=muted></p><button id=tStop class=stop hidden>Lauf stoppen</button>
+<details id=tSetup><summary style="cursor:pointer;font-weight:650">Zeitlauf vorbereiten</summary>
+<p>Im Formular „Neuer Auftrag“ Branche, Land und optional Ort auswählen. Hier zur Liste hinzufügen und für weitere Ziele wiederholen.</p>
+<div class=flex><button id=tAdd>Auswahl hinzufügen</button><button id=tDE>Branche in allen 16 Bundesländern</button><button id=tClear>Auswahl leeren</button></div>
+<div id=tTargets style="max-height:160px;overflow:auto;margin:12px 0"></div>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px">
+<label>Laufzeit in Stunden<input id=tHours type=number min=1 max=24 required value=10></label>
+<label>Apify-Limit in USD<input id=tUsd type=number min=2 max=100 required value=20></label>
+<label>MailVeri-Prüflimit<input id=tChecks type=number min=1 max=5000 required value=500></label>
+<label>Firmen je Auftrag<input id=tQty type=number min=1 max=100 required value=50></label></div>
+<label><input id=tRetry type=checkbox> Fehlversuche ohne neue Firmen oder Kontakte einmal wiederholen (erneute Budgetreservierung)</label>
+<p id=tEstimate></p><p class=muted>Einmaliger Lauf. Ziele der letzten 30 Tage mit abgeschlossenem Auftrag werden übersprungen. 2 USD Apify-Reserve je Versuch. MailVeri und n8n werden separat abgerechnet. Limits gelten nur für diesen Lauf. Andere Aufträge haben Vorrang. Kein Mailversand.</p>
+<button id=tStart>Kostenpflichtigen Lauf starten</button></details><p role=status id=tAlert></p></article>
 <details id=bulkBox style="margin:15px 0;padding:18px;border:1px solid #879ba855;border-radius:14px">
 <summary style="cursor:pointer;font-weight:650">Firmenimport · CSV oder JSON</summary>
 <p>Bis zu 100.000 Eingabezeilen pro Berliner Kalendertag. Stündliche Verarbeitung im separaten Prüfbereich. Keine MailVeri-Abfrage und kein Versand.</p>
@@ -675,7 +690,50 @@ e('bStart').onclick=async()=>{
  }catch(err){if(seq===bulkEpoch)put('bMsg',done+' Zeilen bestätigt. '+(err instanceof SyntaxError?'JSON prüfen.':err.message)+' Identische Blöcke werden beim erneuten Import erkannt.')}
  finally{if(seq===bulkEpoch)e('bStart').disabled=false}
 };
-function leaveResearch(){bulkReset();
+let timedSeq=0,timedBusy=false,timedLast=null;
+const timedTargets=new Map();
+function timedRender(){
+ const box=e('tTargets');box.replaceChildren();
+ for(const [k,v] of timedTargets){const b=node('button',v.label+' ×');b.onclick=()=>{timedTargets.delete(k);timedRender()};box.append(b)}
+ const attempts=Math.min(Math.floor(+e('tUsd').value/2),Math.ceil(+e('tChecks').value/+e('tQty').value));
+ put('tEstimate',timedTargets.size+' Ziele · Budget für maximal '+(Number.isFinite(attempts)?Math.max(0,attempts):0)+' Versuche. Bei ausgeschöpften Zielen endet der Lauf früher.');
+ e('tStart').disabled=timedBusy||!timedTargets.size||!timedLast||timedLast.active||timedLast.running>0;
+}
+function timedAdd(states){
+ const sector=e('rSector'),industry=sector.value,country=states?'DE':e('rCountry').value;
+ if(!industry||!country||!researchData)return put('tAlert','Bitte zuerst unter „Neuer Auftrag“ die Branche und das Land auswählen.');
+ const areas=states?'Baden-Württemberg|Bayern|Berlin|Brandenburg|Bremen|Hamburg|Hessen|Mecklenburg-Vorpommern|Niedersachsen|Nordrhein-Westfalen|Rheinland-Pfalz|Saarland|Sachsen|Sachsen-Anhalt|Schleswig-Holstein|Thüringen'.split('|'):[e('rRegion').value.trim()];
+ for(const region of areas){if(timedTargets.size>=500||region.length>90)break;timedTargets.set(JSON.stringify([industry,country,region.toLowerCase()]),{industry,country,region,label:sector.selectedOptions[0].textContent+' · '+country+' '+region})}
+ put('tAlert','');timedRender()
+}
+async function timedCall(p={}){
+ if(timedBusy||e('research').hidden||!token)return;
+ timedBusy=true;const seq=++timedSeq;timedRender();
+ try{
+ const res=await fetch(base+'/rest/v1/rpc/waw_timed_panel',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({p})});
+ const d=await res.json();if(seq!==timedSeq)return;
+ if(!res.ok)throw Error(d.message==='BUSY'?'Ein Lauf ist noch aktiv.':'Eingaben oder Anmeldung prüfen.');
+ timedLast=d;const stats=e('tStats');stats.replaceChildren();e('tStop').hidden=!d.active;
+ put('tStatus',!d.id?'Kein Zeitlauf gestartet':(d.active?'Aktiv bis '+new Date(d.until_at).toLocaleString('de-DE',{timeZone:'Europe/Berlin'})+' Uhr (Berlin)':d.reason||'Zeitlimit erreicht')+' · '+d.jobs+' Versuche · '+d.running+' in Arbeit · '+d.errors+' Fehler');
+ if(d.id)for(const [title,value] of [['Neue Firmen',d.firms],['Adressen',d.emails],['Geprüft',d.tested],['Technisch gültig',d.valid],['Apify reserviert',d.reserved+' / '+d.usd+' USD'],['Prüfungen reserviert',d.credits+' / '+d.checks]]){
+ const card=node('div','');card.style.cssText='padding:12px;border:1px solid #879ba844;border-radius:12px';card.append(node('small',title),node('br',''),node('strong',String(value)));stats.append(card)}
+ put('tNote',d.id?'Reservierungen sind keine Rechnungsbeträge. Stopp verhindert neue Aufträge. Begonnene Aufträge laufen zu Ende.':'');
+ if(p.op){put('tAlert',p.op==='start'?'Gestartet. n8n prüft alle fünf Minuten.':'Gestoppt.');if(p.op==='start'){e('tSetup').open=false;timedTargets.clear()}}
+ }catch(err){if(seq===timedSeq){timedLast=null;put('tAlert','Status unklar. Bitte aktualisieren. '+err.message)}}
+ finally{if(seq===timedSeq){timedBusy=false;timedRender()}}
+}
+e('tAdd').onclick=()=>timedAdd(false);e('tDE').onclick=()=>timedAdd(true);
+e('tClear').onclick=()=>{timedTargets.clear();timedRender()};
+e('tRefresh').onclick=()=>timedCall();
+for(const id of ['tUsd','tQty','tChecks'])e(id).oninput=timedRender;
+e('tStop').onclick=()=>{if(timedLast?.active&&confirm('Keine weiteren Aufträge für diesen Lauf starten?'))timedCall({op:'stop',id:timedLast.id})};
+e('tStart').onclick=()=>{
+ if(!['tHours','tUsd','tChecks','tQty'].every(id=>e(id).reportValidity()))return;
+ const targets=Array.from(timedTargets.values(),({industry,country,region})=>({industry,country,region})),hours=+e('tHours').value,usd=+e('tUsd').value,checks=+e('tChecks').value,qty=+e('tQty').value;
+ if(confirm(targets.length+' Ziele für maximal '+hours+' Stunden starten? Bis zu '+usd+' USD Apify plus bis zu '+checks+' MailVeri-Prüfungen und n8n-Kosten.'))timedCall({op:'start',confirm:'providers',targets,hours,usd,checks,qty,retry:e('tRetry').checked})
+};
+function leaveResearch(){
+ timedSeq++;timedBusy=false;timedLast=null;timedTargets.clear();timedRender();e('tSetup').open=false;e('tStop').hidden=true;e('tStats').replaceChildren();for(const id of ['tNote','tAlert','tStatus'])put(id,'');bulkReset();
  clearInterval(rTimer);rSeq++;rLoading=false;researchData=null;
  e('research').hidden=true;e('rOpen').className='';
  for(const k of ['rPlans','rJobs','rSector','rCountry','rInfo','rTime'])e(k).replaceChildren();
@@ -799,7 +857,7 @@ e('rOpen').onclick=()=>{
  if(!e('research').hidden||busy||!discard()||!ok())return;
  if(dirty())detail(cur);forgetNews();e('fleet').hidden=true;e('research').hidden=false;
  for(const id of ['all','work','later'])e(id).className='';
- e('rOpen').className='on';researchCall();rTimer=setInterval(()=>{if(!document.hidden&&!rEditing&&(researchData?.schedules?.some(s=>s.enabled)||researchData?.jobs.some(j=>['Wartet','Firmensuche','Webseiten','Validierung'].includes(j.stage))))researchCall('list',{},true)},20000)
+ e('rOpen').className='on';researchCall();timedCall();rTimer=setInterval(()=>{if(!document.hidden&&(timedLast?.active||timedLast?.running))timedCall();if(!document.hidden&&!rEditing&&(researchData?.schedules?.some(s=>s.enabled)||researchData?.jobs.some(j=>['Wartet','Firmensuche','Webseiten','Validierung'].includes(j.stage))))researchCall('list',{},true)},20000)
 };
 e('rSearch').oninput=sectors;e('rReload').onclick=()=>researchCall();
 e('rDraft').onclick=()=>{
