@@ -189,7 +189,7 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 </article></main><main id=research hidden><div class=bar><div><h1>Firmenrecherche</h1><p class=muted>Firmen finden, Funktionsadressen prüfen und intern vormerken</p></div><button id=rReload>Aktualisieren</button></div>
 <p id=rInfo role=status></p><article id=timedBox style="margin:16px 0;padding:20px;border:1px solid #879ba855;border-radius:16px">
 <div class=bar><h2>Automatische Firmenrecherche</h2><button id=tRefresh>Aktualisieren</button></div>
-<p id=tStatus role=status>Kein Lauf geladen</p><div id=tStats style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px"></div>
+<p id=tWarning role=alert hidden style="padding:12px;border:1px solid #d99036;border-radius:12px"></p><p id=tStatus role=status>Kein Lauf geladen</p><div id=tStats style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px"></div>
 <p id=tNote class=muted></p><button id=tStop class=stop hidden>Lauf stoppen</button>
 <details id=tSetup><summary style="cursor:pointer;font-weight:650">Zeitlauf vorbereiten</summary>
 <p>Im Formular „Neuer Auftrag“ Branche, Land und optional Ort auswählen. Hier zur Liste hinzufügen und für weitere Ziele wiederholen.</p>
@@ -200,7 +200,7 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 <label>Apify-Limit in USD<input id=tUsd type=number min=2 max=100 required value=20></label>
 <label>MailVeri-Prüflimit<input id=tChecks type=number min=1 max=5000 required value=500></label>
 <label>Firmen je Auftrag<input id=tQty type=number min=1 max=100 required value=50></label></div>
-<label><input id=tRetry type=checkbox> Fehlversuche ohne neue Firmen oder Kontakte einmal wiederholen (erneute Budgetreservierung)</label>
+<label><input id=tRetry type=checkbox> Bei Netzwerk- oder Serverfehlern frühestens nach 10 Minuten, bei Anfragelimits nach 30 Minuten einmal erneut versuchen. Nur ohne neue Firmen oder Kontakte und mit erneuter Budgetreservierung.</label>
 <p id=tEstimate></p><p class=muted>Einmaliger Lauf. Ziele der letzten 30 Tage mit abgeschlossenem Auftrag werden übersprungen. 2 USD Apify-Reserve je Versuch. MailVeri und n8n werden separat abgerechnet. Limits gelten nur für diesen Lauf. Andere Aufträge haben Vorrang. Kein Mailversand.</p>
 <button id=tStart>Kostenpflichtigen Lauf starten</button></details><p role=status id=tAlert></p></article>
 <details id=bulkBox style="margin:15px 0;padding:18px;border:1px solid #879ba855;border-radius:14px">
@@ -714,6 +714,9 @@ async function timedCall(p={}){
  const d=await res.json();if(seq!==timedSeq)return;
  if(!res.ok)throw Error(d.message==='BUSY'?'Ein Lauf ist noch aktiv.':'Eingaben oder Anmeldung prüfen.');
  timedLast=d;const stats=e('tStats');stats.replaceChildren();e('tStop').hidden=!d.active;
+ const warning=e('tWarning');
+ warning.hidden=!(d.id&&!d.active&&d.errors>0);
+ warning.textContent=warning.hidden?'':'Zeitlauf mit Fehlern beendet. '+(d.reason||'')+' – Bitte prüfe die betroffenen Aufträge vor einem Neustart.';
  put('tStatus',!d.id?'Kein Zeitlauf gestartet':(d.active?'Aktiv bis '+new Date(d.until_at).toLocaleString('de-DE',{timeZone:'Europe/Berlin'})+' Uhr (Berlin)':d.reason||'Zeitlimit erreicht')+' · '+d.jobs+' Versuche · '+d.running+' in Arbeit · '+d.errors+' Fehler');
  if(d.id)for(const [title,value] of [['Neue Firmen',d.firms],['Adressen',d.emails],['Geprüft',d.tested],['Technisch gültig',d.valid],['Apify reserviert',d.reserved+' / '+d.usd+' USD'],['Prüfungen reserviert',d.credits+' / '+d.checks]]){
  const card=node('div','');card.style.cssText='padding:12px;border:1px solid #879ba844;border-radius:12px';card.append(node('small',title),node('br',''),node('strong',String(value)));stats.append(card)}
@@ -733,7 +736,7 @@ e('tStart').onclick=()=>{
  if(confirm(targets.length+' Ziele für maximal '+hours+' Stunden starten? Bis zu '+usd+' USD Apify plus bis zu '+checks+' MailVeri-Prüfungen und n8n-Kosten.'))timedCall({op:'start',confirm:'providers',targets,hours,usd,checks,qty,retry:e('tRetry').checked})
 };
 function leaveResearch(){
- timedSeq++;timedBusy=false;timedLast=null;timedTargets.clear();timedRender();e('tSetup').open=false;e('tStop').hidden=true;e('tStats').replaceChildren();for(const id of ['tNote','tAlert','tStatus'])put(id,'');bulkReset();
+ e('tWarning').hidden=true;timedSeq++;timedBusy=false;timedLast=null;timedTargets.clear();timedRender();e('tSetup').open=false;e('tStop').hidden=true;e('tStats').replaceChildren();for(const id of ['tNote','tAlert','tStatus'])put(id,'');bulkReset();
  clearInterval(rTimer);rSeq++;rLoading=false;researchData=null;
  e('research').hidden=true;e('rOpen').className='';
  for(const k of ['rPlans','rJobs','rSector','rCountry','rInfo','rTime'])e(k).replaceChildren();
