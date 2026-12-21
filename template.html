@@ -203,6 +203,16 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 <label><input id=tRetry type=checkbox> Bei Netzwerk- oder Serverfehlern frühestens nach 10 Minuten, bei Anfragelimits nach 30 Minuten einmal erneut versuchen. Nur ohne neue Firmen oder Kontakte und mit erneuter Budgetreservierung.</label>
 <p id=tEstimate></p><p class=muted>Einmaliger Lauf. Ziele der letzten 30 Tage mit abgeschlossenem Auftrag werden übersprungen. 2 USD Apify-Reserve je Versuch. MailVeri und n8n werden separat abgerechnet. Limits gelten nur für diesen Lauf. Andere Aufträge haben Vorrang. Kein Mailversand.</p>
 <button id=tStart>Kostenpflichtigen Lauf starten</button></details><p role=status id=tAlert></p></article>
+<details id=webBox style="margin:15px 0;padding:18px;border:1px solid #879ba855;border-radius:14px">
+<summary style="cursor:pointer;font-weight:650">Webseiten prüfen · Pilot</summary>
+<p>Unter „Neuer Auftrag“ zuerst Branche und Land wählen. Bis zu fünf Firmen derselben Branche eingeben, eine pro Zeile. Nur öffentliche HTTPS-Seiten und allgemeine Firmenadressen. Kein Versand.</p>
+<label>Firma | Website<textarea id=wSites rows=5 maxlength=3500 style="width:100%" placeholder="Beispiel GmbH | beispiel.de"></textarea></label>
+<p>Alternativ im Firmenimport Overture Places, Datei und Kategorie auswählen.</p>
+<button id=wLoad type=button>Bis zu 5 Websites aus Overture übernehmen</button>
+<label><input type=checkbox id=wRights> Wir dürfen die Seiten für diese Recherche abrufen und die Ergebnisse intern verarbeiten.</label>
+<div class=bar><button type=button id=wGo>Webseiten prüfen</button><button type=button id=wCancel disabled>Nach dieser Firma stoppen</button></div>
+<p role=status id=wStatus></p><div id=wList></div>
+<button type=button id=wSave hidden>Auswahl in den Prüfbereich übernehmen</button></details>
 <details id=bulkBox style="margin:15px 0;padding:18px;border:1px solid #879ba855;border-radius:14px">
 <summary style="cursor:pointer;font-weight:650">Firmenimport · CSV oder JSON</summary>
 <p>Bis zu 100.000 Eingabezeilen pro Berliner Kalendertag. Stündliche Verarbeitung im separaten Prüfbereich. Keine MailVeri-Abfrage und kein Versand.</p>
@@ -646,7 +656,70 @@ e('nSave').onclick=()=>{
 };
 let researchData=null,rSeq=0,rLoading=false,rTimer=null;
 let bulkEpoch=0;
+
+let webStop=false
+e('wCancel').onclick=()=>{webStop=true}
+e('wLoad').onclick=async()=>{
+ const file=e('bFile').files[0],cat=e('bCategory').value.trim(),country=e('rCountry').value,seq=bulkEpoch
+ try{
+ if(!cat||!country||!file||file.size>40000000||e('bMode').value!=='over')throw Error()
+ const data=JSON.parse(await file.text()),sites=new Map()
+ if(seq!==bulkEpoch)return
+ for(const f of data.features){
+ const p=f?.properties
+ if(p?.addresses?.[0]?.country!==country||(p.categories?.primary||p.taxonomy?.primary)!==cat||!p.names?.primary||!p.websites?.[0]||/closed/i.test(p.operating_status||''))continue
+ try{const h=new URL(p.websites[0]).hostname;if(h)sites.set(h,String(p.names.primary).replace(/[\r\n|]/g,' ')+' | '+h)}catch{}
+ if(sites.size===5)break
+ }
+ e('wSites').value=[...sites.values()].join('\n');e('wSites').oninput();put('wStatus',sites.size+' Websites übernommen. Zuordnung prüfen.')
+ }catch{if(seq===bulkEpoch)put('wStatus','Overture-Datei, Kategorie und Land prüfen.')}
+}
+e('wSites').oninput=()=>{e('wRights').checked=false;e('wSave').hidden=true;e('wSave').onclick=null;e('wList').replaceChildren();put('wStatus','')}
+function webBusy(b){for(const id of ['wGo','wLoad','wSites','wRights'])e(id).disabled=b;e('wCancel').disabled=!b}
+e('wGo').onclick=async()=>{
+ const seq=bulkEpoch,industry=e('rSector').value,country=e('rCountry').value,items=e('wSites').value.trim().split(/\r?\n/).map(x=>x.split('|').map(v=>v.trim()))
+ if(!industry||!country||!e('wRights').checked||items.length>5||items.some(x=>x.length!==2||!x[0]||x[0].length>250||!x[1]))return put('wStatus','Bitte Branche, Land, Berechtigung und 1 bis 5 Zeilen im Format Firma | Website prüfen.')
+ const choices=[],seen=new Set(),box=e('wList'),save=e('wSave'),sector=e('rSector').selectedOptions[0].textContent
+ box.replaceChildren();save.hidden=true;webBusy(true);webStop=false
+ let done=0
+ for(const [company,website] of items){
+ if(webStop||seq!==bulkEpoch)break
+ put('wStatus','Prüfe '+company+' · '+(done+1)+' / '+items.length)
+ try{
+ const r=await fetch('/api/research',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({website})})
+ const d=await r.json().catch(()=>({}))
+ if(seq!==bulkEpoch)return
+ if(!r.ok||!d.hits)throw Error(d.error||'Abruf fehlgeschlagen (HTTP '+r.status+')')
+ box.append(node('p',company+' · '+d.pages.length+' Seiten · '+d.hits.length+' Treffer '+d.issues.join(', ')))
+ for(const {email,url} of d.hits){
+ if(seen.has(email))continue
+ seen.add(email)
+ const input=document.createElement('input'),label=node('label','')
+ input.type='checkbox';label.append(input,document.createTextNode(' '+email+' · '+url));box.append(label)
+ choices.push({input,row:{company,email,country,industry}})
+ }
+ }catch(err){if(seq!==bulkEpoch)return;box.append(node('p',company+' · '+err.message))}
+ done++
+ }
+ if(seq!==bulkEpoch)return
+ webBusy(false);put('wStatus',done+' / '+items.length+' Firmen geprüft · '+choices.length+' eindeutige Treffer · '+sector+' · '+country)
+ save.hidden=!choices.length;save.disabled=false
+ save.onclick=async()=>{
+ const rows=choices.filter(x=>x.input.checked).map(x=>x.row)
+ if(!e('wRights').checked||!rows.length)return put('wStatus','Berechtigung und Auswahl prüfen.')
+ if(!confirm(rows.length+' Adressen für '+sector+' · '+country+' intern prüfen?'))return
+ save.disabled=true;webBusy(true);e('wCancel').disabled=true
+ try{
+ await bulkRPC({source:'WAW Webseitenrecherche · '+rows.map(x=>x.email.split('@')[1]).join(', ').slice(0,140),rights:true,rows},seq)
+ if(seq!==bulkEpoch)return
+ save.hidden=true;put('wStatus','Übermittelt. Status unter Firmenimport abrufen. Kein Versand.')
+ }catch(err){if(seq===bulkEpoch){put('wStatus',err.message);save.disabled=false}}
+ finally{if(seq===bulkEpoch)webBusy(false)}
+ }
+}
+
 function bulkReset(){
+ webStop=true;webBusy(false);e('webBox').open=false;e('wSites').value='';e('wSites').oninput();
  e('bMode').value='std';e('bMode').onchange();for(const id of ['bCompany','bDomain','bCategory'])e(id).value='';bulkEpoch++;e('bulkBox').open=false;e('bFile').value=e('bSource').value='';e('bRights').checked=false;e('bStart').disabled=false;
  for(const id of ['bMsg','bStats','bHistory'])e(id).replaceChildren()
 }
