@@ -13,10 +13,10 @@ export function allowed(ip){
  return isIP(ip)===4&&a>0&&a<224&&a!==10&&a!==127&&!(a===100&&b>=64&&b<=127)&&!(a===169&&b===254)&&!(a===172&&b>=16&&b<=31)&&!(a===192&&[0,88,168].includes(b))&&!(a===198&&[18,19,51].includes(b))&&!(a===203&&b===0)
 }
 async function request(url){
- const addresses=await Promise.race([resolve4(url.hostname),sleep(3000,null,{ref:false}).then(()=>{throw Error('DNS')})])
+ const addresses=await Promise.race([resolve4(url.hostname),sleep(5000,null,{ref:false}).then(()=>{throw Error('DNS')})])
  if(!addresses.length||!addresses.every(allowed))throw Error('Adresse blockiert')
  return new Promise((ok,fail)=>{
- const req=https.get(url,{agent:false,family:4,lookup:(_,opts,cb)=>cb(null,addresses[0],4),signal:AbortSignal.timeout(5500),headers:{'User-Agent':'WAWResearch/1.0','Accept-Encoding':'identity'}},r=>{
+ const req=https.get(url,{agent:false,family:4,lookup:(_,opts,cb)=>cb(null,addresses[0],4),signal:AbortSignal.timeout(8500),headers:{'User-Agent':'WAWResearch/1.0','Accept-Encoding':'identity'}},r=>{
  const status=r.statusCode
  if(status!==200){r.destroy();return ok({status,location:r.headers.location})}
  if(!/^text\/(plain|html)\b/i.test(r.headers['content-type']||'')){r.destroy();return fail(Error('Dateityp'))}
@@ -79,7 +79,7 @@ function policy(body){
  const rules=groups.filter(g=>g.agents.includes(agent)).flatMap(g=>g.rules)
  let delay=1000
  for(const r of rules)if(r.key==='crawl-delay'){
- if(!/^\d+(\.\d+)?$/.test(r.value)||Number(r.value)>5)throw Error('robots.txt Wartezeit zu lang')
+ if(!/^\d+(\.\d+)?$/.test(r.value)||Number(r.value)>12)throw Error('robots.txt Wartezeit zu lang')
  delay=Math.max(delay,Number(r.value)*1000)
  }
  return {delay,allows(url){
@@ -87,7 +87,7 @@ function policy(body){
  for(const {key,value} of rules){
  if(!value||key==='crawl-delay')continue
  const pattern=value.replace(/%([a-f0-9]{2})/gi,(m,h)=>{const c=String.fromCharCode(parseInt(h,16));return /[a-z0-9._~-]/i.test(c)?c:m})
- if(!matches(url.pathname,pattern))continue
+ if(!matches(url.pathname+url.search,pattern))continue
  if(pattern.length>best||(pattern.length===best&&key==='allow')){best=pattern.length;ok=key==='allow'}
  }
  return ok
@@ -97,12 +97,14 @@ async function loadPolicy(root,get,wait){
  let u=new URL('/robots.txt',root)
  for(let i=0;i<=5;i++){
  let r
- try{r=await get(u)}catch(e){const reason=/^(ENOTFOUND|ENODATA|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ERR_TLS_CERT_ALTNAME_INVALID|CERT_HAS_EXPIRED)$/.test(e.code)?e.code:e.name==='TimeoutError'?'TIMEOUT':['DNS','Dateityp','Adresse blockiert'].includes(e.message)?e.message:'NETZ';throw Error('robots.txt Abruf fehlgeschlagen '+reason)}
+ try{r=await get(u)}catch(e){
+ if(i===0&&['EAI_AGAIN','ECONNRESET','ETIMEDOUT'].includes(e.code)){await wait(1800);continue}
+ const reason=/^(ENOTFOUND|ENODATA|EAI_AGAIN|ECONNRESET|ECONNREFUSED|EPROTO|UNABLE_TO_VERIFY_LEAF_SIGNATURE|DEPTH_ZERO_SELF_SIGNED_CERT|ETIMEDOUT|ERR_TLS_CERT_ALTNAME_INVALID|CERT_HAS_EXPIRED)$/.test(e.code)?e.code:e.name==='TimeoutError'?'TIMEOUT':['DNS','Dateityp','Adresse blockiert'].includes(e.message)?e.message:'NETZ';throw Error('robots.txt Abruf fehlgeschlagen '+reason)}
  if(r.status===200)return policy(r.html)
  if([404,410].includes(r.status))return policy('')
  if(![301,302,303,307,308].includes(r.status)||!r.location)throw Error('robots.txt HTTP '+r.status)
  const next=new URL(r.location,u)
- if(next.protocol!=='https:'||next.port||next.username||next.password||next.hostname.replace(/^www\./,'')!==root.hostname.replace(/^www\./,'')||next.pathname!=='/robots.txt'||next.search)throw Error('robots.txt Weiterleitung blockiert')
+ if(next.protocol!=='https:'||next.port||next.username||next.password||next.hostname.replace(/^www\./,'')!==root.hostname.replace(/^www\./,'')||!/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?robots\.txt\/?$/i.test(next.pathname)||next.search.length>200)throw Error('robots.txt Weiterleitung blockiert')
  u=next
  await wait(1000)
  }
@@ -117,7 +119,7 @@ export async function crawl(input,get=request,wait=sleep){
  if(!policies.has(root.origin)){
  try{policies.set(root.origin,await loadPolicy(root,get,wait))}
  catch(e){
- if(i===0&&root.hostname===domain&&/fehlgeschlagen (ENOTFOUND|ENODATA|ECONNREFUSED|ECONNRESET|TIMEOUT|ERR_TLS_CERT_ALTNAME_INVALID|CERT_HAS_EXPIRED|DNS|NETZ)$/.test(e.message)){
+ if(i===0&&root.hostname===domain&&/fehlgeschlagen (ENOTFOUND|ENODATA|ECONNREFUSED|ECONNRESET|EPROTO|UNABLE_TO_VERIFY_LEAF_SIGNATURE|DEPTH_ZERO_SELF_SIGNED_CERT|ETIMEDOUT|EAI_AGAIN|TIMEOUT|ERR_TLS_CERT_ALTNAME_INVALID|CERT_HAS_EXPIRED|DNS|NETZ)$/.test(e.message)){
  issues.push(e.message);root=new URL('https://www.'+domain);continue
  }
  throw e
@@ -126,18 +128,22 @@ export async function crawl(input,get=request,wait=sleep){
  rules=policies.get(root.origin)
  if(!rules.allows(root))throw Error('robots.txt Startseite gesperrt')
  await wait(rules.delay)
- home=await get(root)
+ try{home=await get(root)}catch(e){
+ if(i===0&&root.hostname===domain&&['ECONNRESET','ETIMEDOUT','EAI_AGAIN'].includes(e.code)){root=new URL('https://www.'+domain);continue}
+ throw e
+ }
  if(home.status===200)break
+ if(home.status===404&&i===0&&root.hostname===domain){root=new URL('https://www.'+domain);continue}
  if(![301,302,307,308].includes(home.status)||!home.location)throw Error('HTTP '+home.status)
- const next=new URL(home.location,root)
- if(next.protocol!=='https:'||next.port||next.username||next.password||next.hostname.replace(/^www\./,'')!==domain||next.pathname.includes('%')||next.pathname.toLowerCase().startsWith('/wp-admin/')||next.search)throw Error('Weiterleitung blockiert')
+ const next=new URL(home.location,root);next.hash=''
+ if(next.protocol!=='https:'||next.port||next.username||next.password||next.hostname.replace(/^www\./,'')!==domain||next.pathname.includes('%')||next.pathname.toLowerCase().startsWith('/wp-admin/')||next.search.length>200)throw Error('Weiterleitung blockiert')
  root=next
  }
  if(home.status!==200)throw Error('Weiterleitung blockiert')
  function read(page,url){
- pages.push(url.href)
+ pages.push(url.origin+url.pathname)
  const data=extract(page.html,url,domain)
- for(const email of data.emails)if(!found.has(email))found.set(email,url.href)
+ for(const email of data.emails)if(!found.has(email))found.set(email,url.origin+url.pathname)
  return data.links
  }
  const links=read(home,root).filter(x=>x!==root.href)
