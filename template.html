@@ -188,17 +188,17 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 </div><div><div id=nTarget></div><small>TEXTVORSCHAU</small><h3 id=nPreviewSubject></h3><pre id=nPreview></pre></div></div>
 </article></main><main id=research hidden><div class=bar><div><h1>Firmenrecherche</h1><p class=muted>Firmen finden, Funktionsadressen prüfen und intern vormerken</p></div><button id=rReload>Aktualisieren</button></div>
 <p id=rInfo role=status></p><article style="margin:16px 0;padding:20px;border:1px solid #879ba855;border-radius:16px">
-<div class=bar><h2>Overture · Automatische Recherche</h2><button id=ovToggle disabled>Status laden</button><button id=ovRefresh>Aktualisieren</button></div>
+<div class=bar><h2>Firmenrecherche · Alle Quellen</h2><button id=ovToggle disabled>Status laden</button><button id=ovRefresh>Aktualisieren</button></div>
 <p id=ovState role=status></p>
-<p>Deutschland · Speditionen, Entsorgung, Bau, Tiefbau, Dachdecker, Kurierdienste. Österreich, Schweiz, Niederlande und Polen · Speditionen. Eine Kombination pro Stunde.</p>
-<div style="padding:14px;border:1px solid #879ba855;border-radius:12px"><strong id=ovGoal></strong><progress id=ovBar value=0 max=1000000 style="width:100%;accent-color:#08746b"></progress><small>Eindeutige Adressen im Overture-Prüfbereich. Zustellbarkeit und Versandfreigabe sind separat zu prüfen.</small></div>
+<p>Bis zu 950 Einträge täglich · 800 Overture, je 50 OpenStreetMap und TED, je 25 Register Frankreich und GLEIF. Deutschland und neun weitere Länder in der Overture-Rotation.</p>
+<div style="padding:14px;border:1px solid #879ba855;border-radius:12px"><strong id=ovGoal></strong><progress id=ovBar value=0 max=5000 style="width:100%;accent-color:#08746b"></progress><small>Eindeutige Adressen aus der automatischen Recherche. Zustellbarkeit und Versandfreigabe sind separat zu prüfen.</small></div>
 <details style="padding:12px 0"><summary style="cursor:pointer;font-weight:650">Kosten und Nutzung · laufender Monat</summary><p id=ovUsage></p>
 <p>Rechnungsbeträge bei Bedarf in Euro eintragen. Leere Felder bleiben offen. Keine automatische Abfrage der Rechnungen.</p>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px"><label>Vercel (€)<input id=ovAmt0 type=number min=0 max=9999999 step=0.01 placeholder="Offen"></label><label>n8n (€)<input id=ovAmt1 type=number min=0 max=9999999 step=0.01 placeholder="Offen"></label><label>Supabase (€)<input id=ovAmt2 type=number min=0 max=9999999 step=0.01 placeholder="Offen"></label><label>MailVeri (€)<input id=ovAmt3 type=number min=0 max=9999999 step=0.01 placeholder="Offen"></label></div>
 <p id=ovTotal role=status></p><button id=ovSave disabled>Beträge speichern</button></details>
 <p>Täglich 08–17 Uhr · bis zu 1.000 Firmen pro Tag · MailVeri bis zu 300 Prüfungen am Tag · kein Versand</p>
-<p id=ovCredit role=status></p><div id=ovStats style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px"></div>
-<p class=muted>Heute und gestern zeigen den Dauerbetrieb. Gesamt enthält auch die Overture-Piloten. Treffer vor Dubletten- und Sperrlistenprüfung. MailVeri zählt reservierte Prüfungen und technisch gültige Ergebnisse.</p></article>
+<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap-Mitwirkende · ODbL</a><section id=wawDaily style="padding:14px 0"></section><p id=ovCredit role=status></p><div id=ovStats style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px"></div>
+<p class=muted>Die drei Karten zeigen Overture-Firmen und Rohtreffer sowie quellenübergreifende MailVeri-Prüfungen. Die Tabelle zeigt bis zu 31 Tage. Quellen sind außerdem TED, GLEIF und Recherche d’entreprises. MailVeri zählt reservierte Prüfungen und technisch gültige Ergebnisse.</p></article>
 <article id=timedBox style="margin:16px 0;padding:20px;border:1px solid #879ba855;border-radius:16px">
 <div class=bar><h2>Apify · Zeitlauf</h2><button id=tRefresh>Aktualisieren</button></div>
 <p id=tWarning role=alert hidden style="padding:12px;border:1px solid #d99036;border-radius:12px"></p><p id=tStatus role=status>Kein Lauf geladen</p><div id=tStats style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px"></div>
@@ -897,13 +897,33 @@ e('ovSave').onclick=async()=>{
  try{const c=await ovRpc('panel',{amounts:ovInputs().map(el=>el.value===''?null:Number(el.value))});if(seq===ovSeq){ovDirty=false;ovCosts(c)}}
  catch{if(seq===ovSeq)put('ovTotal','Speichern fehlgeschlagen.')}
 }
+function wawDaily(d){
+ const rows=d.breakdown||[],today=d.startDay,goal=5000,box=e('wawDaily')
+ box.replaceChildren()
+ const number=n=>Number(n).toLocaleString('de-DE')
+ const sum=(list,k)=>list.reduce((v,row)=>v+Number(row[k]||0),0)
+ const now=rows.filter(r=>r.day===today)
+ const past=rows.filter(r=>r.day<today&&Date.parse(today)-Date.parse(r.day)<=604800000)
+ const days=past.length?Math.min(7,Math.round((Date.parse(today)-Math.min(...past.map(r=>Date.parse(r.day))))/86400000)):0
+ const rate=days?sum(past,'added')/days:0
+ const remaining=Math.max(0,goal-d.total)
+ put('ovGoal',number(d.total)+' / 5.000 Adressen · '+number(d.confirmed||0)+' technisch bestätigt · '+number(remaining)+' fehlen')
+ e('ovBar').value=Math.min(goal,d.total)
+ const headline=node('strong',!remaining?'Etappenziel erreicht':days<2||!rate?'Prognose ab zwei abgeschlossenen Tagen mit messbarem Zuwachs':'Noch ca. '+number(Math.ceil(remaining/rate))+' Tage bei Ø '+number(Math.round(rate))+' neuen Adressen pro Tag')
+ box.append(headline,node('p','Grundlage sind bis zu sieben abgeschlossene Kalendertage einschließlich Tagen ohne Treffer. Das Fernziel bleibt 1 Million.'))
+ const scroll=node('div','');scroll.style.cssText='max-height:355px;overflow:auto'
+ const table=node('table','');table.style.cssText='width:100%;font-size:13px;text-align:left;white-space:nowrap'
+ const add=(cells,head=false)=>{const tr=document.createElement('tr');for(const v of cells){const td=node(head?'th':'td',String(v));td.style.cssText='padding:8px;border-bottom:1px solid #879ba844;'+(head?'position:sticky;top:0;background:#124b49;color:white':'');tr.append(td)}table.append(tr)}
+ add(['Tag','Quelle','Land','Branche','Geprüfte Einträge','Neue E-Mails','Davon bestätigt','Offene Läufe'],true)
+ for(const r of rows)add([r.day.split('-').reverse().join('.'),r.src==='FR'?'Register FR':r.src,r.country,r.niche||'–',r.examined,r.added,r.valid,r.pending])
+ scroll.append(table);box.append(scroll,node('small','Heute '+sum(now,'examined')+' Einträge · '+sum(now,'added')+' neue Adressen. Aktuell '+(d.mxHold||0)+' Adressen ohne positiven MX-Befund. Register liefern zunächst Firmennamen.'))
+}
 function ovPanel(d){
  const toggle=e('ovToggle')
  toggle.disabled=false;toggle.textContent=d.paused?'Fortsetzen':'Recherche pausieren'
- put('ovState',d.paused?'Pausiert · Keine neuen Suchen oder MailVeri-Prüfungen. Bereits gestartete Blöcke laufen zu Ende.':'Aktiv · Pausieren stoppt neue Overture-Blöcke und deren MailVeri-Prüfungen.')
+ put('ovState',d.paused?'Pausiert · Keine neuen Suchen oder MailVeri-Prüfungen. Bereits gestartete Blöcke laufen zu Ende.':'Aktiv · Pausieren stoppt neue Suchläufe, DNS- und MailVeri-Prüfungen.')
  toggle.onclick=async()=>{toggle.disabled=true;try{await ovRpc('pause',{stop:!d.paused});await ovLoad()}catch{put('ovState','Änderung fehlgeschlagen. Bitte aktualisieren.');toggle.disabled=false}}
- e('ovBar').value=d.total
- put('ovGoal',d.total.toLocaleString('de-DE')+' / 1.000.000 Adressen · '+(d.total/10000).toLocaleString('de-DE',{maximumFractionDigits:4})+' %')
+ wawDaily(d)
  put('ovUsage',d.monthRuns+' Rechercheblöcke · '+d.monthChecks+' reservierte Prüfungen · Overture-Datenzugriff kostenlos · keine Apify-Aufrufe in diesem Ablauf.')
  if(!ovDirty)ovCosts(d)
 }
@@ -954,7 +974,7 @@ e('tStart').onclick=()=>{
  if(confirm(targets.length+' Ziele für maximal '+hours+' Stunden starten? Bis zu '+usd+' USD Apify plus bis zu '+checks+' MailVeri-Prüfungen und n8n-Kosten.'))timedCall({op:'start',confirm:'providers',targets,hours,usd,checks,qty,retry:e('tRetry').checked})
 };
 function leaveResearch(){
- e('tWarning').hidden=true;timedSeq++;timedBusy=false;timedLast=null;timedTargets.clear();timedRender();e('tSetup').open=false;e('tStop').hidden=true;ovSeq++;ovDirty=false;ovInputs().forEach(el=>el.value='');for(const id of ['ovTotal','ovUsage','ovState','ovGoal'])put(id,'');e('ovBar').value=0;e('ovToggle').disabled=true;e('ovSave').disabled=true;e('ovStats').replaceChildren();put('ovCredit','');e('tStats').replaceChildren();for(const id of ['tNote','tAlert','tStatus'])put(id,'');bulkReset();
+ e('tWarning').hidden=true;timedSeq++;timedBusy=false;timedLast=null;timedTargets.clear();timedRender();e('tSetup').open=false;e('tStop').hidden=true;ovSeq++;ovDirty=false;ovInputs().forEach(el=>el.value='');for(const id of ['ovTotal','ovUsage','ovState','ovGoal'])put(id,'');e('ovBar').value=0;e('ovToggle').disabled=true;e('ovSave').disabled=true;e('ovStats').replaceChildren();e('wawDaily').replaceChildren();put('ovCredit','');e('tStats').replaceChildren();for(const id of ['tNote','tAlert','tStatus'])put(id,'');bulkReset();
  clearInterval(rTimer);rSeq++;rLoading=false;researchData=null;
  e('research').hidden=true;e('rOpen').className='';
  for(const k of ['rPlans','rJobs','rSector','rCountry','rInfo','rTime'])e(k).replaceChildren();
