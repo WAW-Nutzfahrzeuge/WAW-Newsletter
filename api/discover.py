@@ -57,7 +57,14 @@ def source(day):
         if files:return release,ds.dataset(files,filesystem=store,format='parquet')
     raise RuntimeError('No release')
 
-def discover(country,pattern,seen,limit=5):
+def fresh(ticket,rows):
+    if not ticket or not rows:return rows
+    req=Request('https://rbetonqjtensdqurkyga.supabase.co/rest/v1/rpc/waw_ov_filter',data=json.dumps(dict(ticket=ticket,hosts=[r['website'] for r in rows])).encode(),headers={'apikey':os.environ['SUPABASE_PUBLISHABLE_KEY'],'Content-Type':'application/json'})
+    with urlopen(req,timeout=10) as r:
+        allowed=set(json.load(r))
+    return [r for r in rows if r['website'] in allowed]
+
+def discover(country,pattern,seen,limit=5,filterkey=None):
     import pyarrow.dataset as ds
     end=time.monotonic()+95
     release,data=source(int(time.time()//86400))
@@ -67,14 +74,23 @@ def discover(country,pattern,seen,limit=5):
         w,s,e,n=BOX[country]
         condition=condition & (ds.field('bbox','xmin')>=w) & (ds.field('bbox','ymin')>=s) & (ds.field('bbox','xmax')<=e) & (ds.field('bbox','ymax')<=n)
     result={'release':release,'companies':[],'partial':False}
+    pending=[]
+    checked=False
     for batch in data.to_batches(columns=cols,filter=condition,batch_size=4096,batch_readahead=1,fragment_readahead=3):
         if time.monotonic()>end:
             result['partial']=True
             break
         for row in batch.to_pylist():
             hit=pick(row,country,pattern,seen)
-            if hit:result['companies'].append(hit)
-            if len(result['companies'])==limit:return result
+            if hit:pending.append(hit)
+            if len(pending)>=(400 if filterkey and checked else limit):
+                result['companies'].extend(fresh(filterkey,pending))
+                pending=[]
+                checked=True
+                if len(result['companies'])>=limit:
+                    result['companies']=result['companies'][:limit]
+                    return result
+    result['companies']=(result['companies']+fresh(filterkey,pending))[:limit]
     return result
 
 class handler(BaseHTTPRequestHandler):
@@ -106,12 +122,12 @@ class handler(BaseHTTPRequestHandler):
             p=json.loads(self.rfile.read(size))
             country=p['country']
             if not re.fullmatch('[A-Z]{2}',country):raise ValueError()
-            seen=set(p.get('exclude',[])[:80000 if ticket else 100])
+            seen=set(p.get('exclude',[])[:100])
             label=p['sector'][:160]
         except Exception:return self.reply(400,{'error':'Suchdaten prüfen.'})
         try:pattern=matcher(label)
         except ValueError as ex:return self.reply(400,{'error':str(ex)})
-        try:result=discover(country,pattern,seen,max(1,min(100,int(p.get("limit",100)))) if ticket and p.get("pilot100") is True else 5)
+        try:result=discover(country,pattern,seen,max(1,min(100,int(p.get("limit",100)))) if ticket and p.get("pilot100") is True else 5,p.get("filter") if ticket else None)
         except Exception as exc:
             print('Overture',type(exc).__name__,str(exc)[:180])
             return self.reply(503,{'error':'Overture-Daten konnten nicht geladen werden.'})
