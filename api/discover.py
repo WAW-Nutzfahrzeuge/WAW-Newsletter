@@ -4,23 +4,31 @@ from urllib.parse import urlsplit
 import json,os,re,time,functools
 
 # Match only the selected activity, never the whole sector group.
-RULES=[
- ('spedition|güterverkehr|gütertransport|logistik|transportunternehmen',r'spedition|gütertransport|freight|trucking|cargo_and_freight|haulage|\btransporte\b|\btransport(?:unternehmen|logistik)\b'),
- ('beton',r'beton|concrete'),
- ('entsorg|recycl|abfall',r'entsorg|recycl|waste_management|abfall'),
- ('dachdeck',r'dachdeck|roofing'),
- ('gerüst',r'gerüst|scaffolding'),
- ('tiefbau',r'tiefbau|civil_engineering|excavation'),
- ('bauunternehm|hochbau',r'bauunternehmen|hochbau|construction_company|general_contractor'),
- ('kurier|paketdienst',r'kurier|courier|parcel_delivery'),
- ('umzug|umzüge',r'umzug|umzüge|moving_company|movers'),
- ('gartenbau|landschaftsbau',r'gartenbau|landschaftsbau|landscaping'),
- ]
 BOX={'DE':(5.8,47.2,15.1,55.2),'AT':(9.4,46.3,17.2,49.1),'CH':(5.9,45.7,10.6,47.9),'NL':(3.2,50.7,7.3,53.7),'PL':(14,48.9,24.3,55)}
+BOX.update({'FR':(-5.3,41.2,9.7,51.2),'BE':(2.4,49.4,6.5,51.6),
+            'ES':(-18.3,27.5,4.5,44),'IT':(6.5,35.4,18.6,47.2),'CZ':(12,48.5,18.9,51.1)})
+# Only use broad translated categories for the corresponding core niches.
+CORE = {
+ 'speditionen':r'spedition|gütertransport|freight|trucking|cargo_and_freight|haulage|autotrasport|transport routier|transportes de mercancías|spedycj|nákladní doprav|expeditiebedrijf|\btransporte\b',
+ 'kurierdienste':r'kurier|courier|parcel_delivery|koerier|corriere espresso|mensajería|coursier|kurýr',
+ 'bauunternehmen':r'bauunternehmen|construction_company|general_contractor|entreprise de construction|impresa edile|bouwbedrijf|stavební firma|empresa constructora',
+ 'tiefbauunternehmen':r'tiefbau|civil_engineering|excavation|terrassement|grondverzet|movimento terra|zemní práce',
+ 'dachdecker':r'dachdeck|roofing|couvreur|dakdekker|coperture edili|pokrývač|dekarstwo',
+ 'entsorgungsunternehmen':r'entsorg|recycl|waste_management|abfall|gestion des déchets|afvalverwerking|gestione rifiuti|gestión de residuos',
+ 'betonwerke':r'betonwerk|concrete_supplier|ready_mix_concrete|centrale à béton|betoncentrale|calcestruzzo|hormigón|betonárna',
+ 'gerüstbauer':r'gerüstbau|scaffolding|échafaudage|steigerbouw|ponteggi|andamios|lešení',
+ 'umzugsunternehmen':r'umzug|umzüge|moving_company|movers|déménagement|traslochi|mudanzas|verhuisbedrijf|stěhování'
+}
 def matcher(label):
-    for key,pattern in RULES:
-        if re.search(key,label.split(' · ')[0].lower()):return re.compile(pattern)
-    raise ValueError('Branche im Pilot noch nicht unterstützt. Bitte Speditionen, Bauunternehmen, Beton, Entsorgung, Dachdecker, Gerüstbau, Tiefbau, Kuriere, Umzüge oder Gartenbau wählen.')
+    name=label.lower().strip()
+    if name in CORE:return re.compile(CORE[name])
+    # Literal German niche and common company-name suffixes, never raw regex.
+    if not name or not any(c.isalpha() for c in name):raise ValueError('Branche fehlt')
+    stem=re.sub(r'(betriebe|unternehmen|dienste|firmen|werke|transporte|bauer|händler|vermieter)$','',name)
+    if len(stem)>=5 and stem!=name:
+        endings={'betriebe':'betrieb','unternehmen':'unternehmen','dienste':'dienst','firmen':'firma','werke':'werk','transporte':'transport','bauer':'bau','händler':'handel','vermieter':'vermietung'}
+        return re.compile(re.escape(name)+'|'+re.escape(stem)+r'[\s-]*'+re.escape(endings[name[len(stem):]]))
+    return re.compile(r'\b'+re.escape(name)+r'\b')
 
 def pick(row,country,pattern,seen):
     addr=(row.get('addresses') or [None])[0] or {}
