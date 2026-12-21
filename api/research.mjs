@@ -148,13 +148,18 @@ export async function crawl(input,get=request,wait=sleep){
 }
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store')
- if(req.method!=='POST'||!/^Bearer [\w.-]+$/.test(req.headers.authorization||''))return res.status(401).end()
+ const ticket=req.headers['x-waw-pilot']
+ if(req.method!=='POST'||!ticket&&!/^Bearer [\w.-]+$/.test(req.headers.authorization||''))return res.status(401).end()
  const website=req.body?.website
  if(typeof website!=='string'||website.length>500)return res.status(400).end()
  try{
+ if(ticket){
+ const access=await fetch('https://rbetonqjtensdqurkyga.supabase.co/rest/v1/rpc/waw_ov_redeem',{method:'POST',headers:{apikey:process.env.SUPABASE_PUBLISHABLE_KEY,'Content-Type':'application/json'},body:JSON.stringify({ticket,scope:'crawl'}),signal:AbortSignal.timeout(6000)})
+ if(!access.ok||await access.json()!==true)return res.status(403).json({error:'Ticket abgelehnt'})
+ }else{
  const auth=await fetch('https://rbetonqjtensdqurkyga.supabase.co/rest/v1/rpc/waw_bulk_v1',{method:'POST',headers:{apikey:process.env.SUPABASE_PUBLISHABLE_KEY,Authorization:req.headers.authorization,'Content-Type':'application/json'},body:'{"p":{}}',signal:AbortSignal.timeout(5000)})
  if(!auth.ok||!Array.isArray((await auth.json())?.jobs))return res.status(403).end()
- }catch{return res.status(503).end()}
+ }}catch{return res.status(503).end()}
  try{return res.json(await crawl(website))}
  catch(err){return res.status(422).json({error:/^(HTTP \d+|robots\.txt (?:HTTP \d+|ungültig|Startseite gesperrt|Weiterleitung blockiert|Wartezeit zu lang|Abruf fehlgeschlagen)|Weiterleitung blockiert|Domain prüfen|Adresse blockiert)$/.test(err.message)?err.message:'Website nicht erreichbar oder nicht auswertbar'})}
 }
