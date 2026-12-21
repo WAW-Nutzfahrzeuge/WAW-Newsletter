@@ -25,3 +25,6 @@ await assert.rejects(run(()=>({status:200,html:'User-agent: *\nAllow: /\nUser-ag
 await assert.rejects(run(()=>({status:301,location:'https://other.org/robots.txt'})),/Weiterleitung/)
 await assert.rejects(run(()=>({status:200,html:'<html>no</html>'})),/ungültig/)
 console.log('OK')
+const redirected=await run(u=>u.pathname==='/robots.txt'?{status:301,location:'/de/robots.txt?v=1'}:u.pathname==='/de/robots.txt'?{status:200,html:'User-agent: *\nDisallow: /intern'}:{status:200,html:'info@example.org'})
+assert.equal(redirected.hits.length,1)
+await assert.rejects(run(u=>u.pathname==='/robots.txt'?{status:302,location:'/de/robots.txt'}:{status:200,html:'User-agent: *\nDisallow: /'}),/gesperrt/)
