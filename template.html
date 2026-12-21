@@ -207,7 +207,10 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 <summary style="cursor:pointer;font-weight:650">Firmenimport · CSV oder JSON</summary>
 <p>Bis zu 100.000 Eingabezeilen pro Berliner Kalendertag. Stündliche Verarbeitung im separaten Prüfbereich. Keine MailVeri-Abfrage und kein Versand.</p>
 <p>UTF-8 mit Kopfzeile <code>company;email;industry;country</code> oder JSON-Array mit denselben Feldern. Eine Firma pro Zeile. Für fehlende Branchen-IDs und Ländercodes gilt die Auswahl im Formular „Neuer Auftrag“.</p>
-<label>Datei<input id=bFile type=file accept=".csv,.json"></label>
+<label>Format<select id=bMode><option value="std">Standard · CSV oder JSON</option><option value="chrome">Chrome · Email Collector</option><option value="over">Overture Maps · Places</option></select></label>
+<div id=bChrome hidden><p>Pro Firma eine CSV mit E-Mail-Spalte oder einer Adresse je Zeile exportieren. Nur die angegebene Domain wird übernommen. Branche und Land unter „Neuer Auftrag“ wählen.</p><label>Firma<input id=bCompany maxlength=250></label><label>E-Mail-Domain<input id=bDomain placeholder="firma.de"></label></div>
+<div id=bOver hidden><p>Places als GeoJSON aus dem <a target="_blank" rel="noopener noreferrer" href="https://explore.overturemaps.org/">Overture Explorer</a> laden. Nur Einträge mit E-Mail und passender Hauptkategorie im gewählten Land werden übernommen. Unter „Neuer Auftrag“ die passende WAW-Branche wählen. Quelle, Datenstand und Lizenz dokumentieren.</p><label>Exakter Kategoriecode<input id=bCategory list=bCategories placeholder="Kategorie aus der Datei"></label><datalist id=bCategories></datalist><p id=bCoverage role=status></p></div>
+<label>Datei<input id=bFile type=file accept=".csv,.json,.geojson"></label>
 <label>Herkunft und Nutzungsnachweis<input id=bSource maxlength=180 placeholder="z. B. CRM-Export mit Referenz"></label>
 <label><input type=checkbox id=bRights> Wir dürfen diese Daten für die interne Recherche verarbeiten.</label>
 <div class=bar><button id=bStart>Import starten</button><button id=bReload>Status laden</button></div>
@@ -644,16 +647,70 @@ e('nSave').onclick=()=>{
 let researchData=null,rSeq=0,rLoading=false,rTimer=null;
 let bulkEpoch=0;
 function bulkReset(){
- bulkEpoch++;e('bulkBox').open=false;e('bFile').value=e('bSource').value='';e('bRights').checked=false;e('bStart').disabled=false;
+ e('bMode').value='std';e('bMode').onchange();for(const id of ['bCompany','bDomain','bCategory'])e(id).value='';bulkEpoch++;e('bulkBox').open=false;e('bFile').value=e('bSource').value='';e('bRights').checked=false;e('bStart').disabled=false;
  for(const id of ['bMsg','bStats','bHistory'])e(id).replaceChildren()
 }
-function bulkCSV(s){
+
+function researchImport(s,mode,company,domain,category,country){
+ const seen=new Set(),rows=[];let skipped=0;
+ function add(name,mail){
+ const email=String(mail||'').trim().toLowerCase();
+ if(!name||!/^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$/.test(email)||seen.has(email)){skipped++;return}
+ seen.add(email);rows.push({company:name,email})
+ }
+ if(mode==='chrome'){
+ domain=domain.trim().toLowerCase().replace(/^@/,'');
+ if(!company||!/^([a-z0-9-]+\.)+[a-z]{2,}$/.test(domain))throw Error('Firmenname und genaue E-Mail-Domain eintragen.');
+ const lines=s.trim().split(/\r?\n/),first=lines[0].replace(/"/g,'').trim();
+ if(lines.length>100001)throw Error('Maximal 100.000 Zeilen.');
+ const csv=first.includes('@')?'email\n'+s:s;
+ for(const x of bulkCSV(csv,true)){
+ const mail=x.email.trim().toLowerCase();
+ if(mail.split('@')[1]!==domain){skipped++;continue}
+ add(company,mail)
+ }
+ }else{
+ const data=JSON.parse(s);
+ if(data?.type!=='FeatureCollection'||!Array.isArray(data.features)||!category||!country)throw Error('Places-GeoJSON, Kategorie und Land prüfen.');
+ for(const f of data.features){
+ const p=f?.properties;
+ if(p?.addresses?.[0]?.country!==country||(p.categories?.primary||p.taxonomy?.primary)!==category||!Array.isArray(p.emails)||!p.emails.length||/closed/i.test(p.operating_status||'')){skipped++;continue}
+ for(const mail of p.emails)add(String(p.names?.primary||'').trim(),mail)
+ }
+ }
+ if(!rows.length)throw Error('Keine passenden Adressen. Datei und Filter prüfen.');
+ return {rows,skipped}
+}
+e('bFile').onchange=async()=>{
+ const file=e('bFile').files[0];
+ e('bCategories').replaceChildren();put('bCoverage','');e('bCategory').value='';e('bRights').checked=false;
+ if(!file||file.size>40000000||e('bMode').value!=='over')return;
+ try{
+ const data=JSON.parse((await file.text()).replace(/^\uFEFF/,''));
+ if(e('bFile').files[0]!==file)return;
+ const codes=new Set();let sites=0,mails=0;
+ for(const f of data.features){
+ const p=f?.properties,k=p?.categories?.primary||p?.taxonomy?.primary;
+ if(p?.websites?.length)sites++;
+ if(p?.emails?.length){mails++;if(k)codes.add(k)}
+ }
+ for(const k of [...codes].sort()){const o=document.createElement('option');o.value=k;e('bCategories').append(o)}
+ put('bCoverage',data.features.length+' Einträge vor Filtern · '+sites+' mit Website · '+mails+' mit E-Mail. Kategorie aus der Liste wählen.')
+ }catch{if(e('bFile').files[0]===file)put('bCoverage','Bitte eine GeoJSON FeatureCollection wählen.')}
+};
+e('bMode').onchange=()=>{
+ e('bCategories').replaceChildren();put('bCoverage','');
+ const mode=e('bMode').value;
+ e('bChrome').hidden=mode!=='chrome';e('bOver').hidden=mode!=='over';
+ e('bFile').value='';e('bRights').checked=false;e('bSource').value='';put('bMsg','')
+};
+function bulkCSV(s,collector=false){
  const lines=s.trim().split(/\r?\n/),sep=lines[0].includes(';')?';':',';
  function read(l){
  let a=[],x='',q=false;for(let i=0;i<l.length;i++){const c=l[i];if(c==='"'){if(q&&l[i+1]==='"'){x+='"';i++}else q=!q}else if(!q&&c===sep){a.push(x.trim());x=''}else x+=c}
  if(q)throw Error('Anführungszeichen oder Zeilenumbruch prüfen.');return [...a,x.trim()]
  }
- const h=read(lines.shift()).map(x=>x.toLowerCase());if(!h.includes('email')||!h.includes('company'))throw Error('Kopfzeile mit company und email fehlt.');
+ const h=read(lines.shift()).map(x=>x.toLowerCase());if(collector){const i=h.findIndex(k=>/^e-?mail( address| adresse|adresse|-adresse)?$/.test(k));if(i<0)throw Error('E-Mail-Spalte fehlt.');h[i]='email'}if(!h.includes('email')||(!collector&&!h.includes('company')))throw Error('Kopfzeile mit company und email fehlt.');
  return lines.filter(l=>l.trim()).map(l=>{const a=read(l);if(a.length!==h.length)throw Error('Spaltenzahl prüfen.');return Object.fromEntries(h.map((k,i)=>[k,a[i]]))})
 }
 async function bulkRPC(p,seq){
@@ -676,15 +733,17 @@ async function bulkList(before){
 e('bulkBox').ontoggle=()=>{if(e('bulkBox').open)bulkList()};
 e('bReload').onclick=()=>bulkList();
 e('bStart').onclick=async()=>{
- const seq=bulkEpoch,file=e('bFile').files[0],source=e('bSource').value.trim(),industry=e('rSector').value,country=e('rCountry').value;
+ const seq=bulkEpoch,file=e('bFile').files[0],mode=e('bMode').value,company=e('bCompany').value.trim(),domain=e('bDomain').value,category=e('bCategory').value.trim(),source=e('bSource').value.trim(),industry=e('rSector').value,country=e('rCountry').value;
  if(!file||file.size>40000000||source.length<5||!e('bRights').checked)return put('bMsg','Datei bis 40 MB wählen, Quelle eintragen und Nutzungsrecht bestätigen.');
  e('bStart').disabled=true;let done=0,repeat=0;
  try{
- const s=(await file.text()).replace(/^\uFEFF/,''),raw=file.name.toLowerCase().endsWith('.json')?JSON.parse(s):bulkCSV(s);
+ const s=(await file.text()).replace(/^\uFEFF/,'');if(seq!==bulkEpoch)return;
+ const extra=mode==='std'?null:researchImport(s,mode,company,domain,category,country);
+ const raw=extra?extra.rows:file.name.toLowerCase().endsWith('.json')?JSON.parse(s):bulkCSV(s);
  if(!Array.isArray(raw)||!raw.length||raw.length>100000)throw Error('1 bis 100.000 Zeilen pro Datei.');
  const rows=raw.map(x=>({company:String(x?.company??'').trim(),email:String(x?.email??'').trim().toLowerCase(),industry:String(x?.industry||industry),country:String(x?.country||country).trim().toUpperCase()}));
  if(rows.some(x=>!x.industry||!x.country||x.company.length>250||x.email.length>254||x.industry.length>12||x.country.length!==2))throw Error('Branche, Länder und Feldlängen prüfen.');
- if(seq!==bulkEpoch||!confirm(rows.length+' Zeilen intern importieren? Fehlende Werte werden ergänzt. Branche '+(industry||'–')+' · Land '+country))return;
+ if(seq!==bulkEpoch||!confirm((extra?file.name+' · '+extra.skipped+' übersprungen\n'+rows.slice(0,4).map(x=>x.company+' · '+x.email).join('\n')+'\n':'')+rows.length+' Zeilen intern importieren? Fehlende Werte werden ergänzt. Branche '+(industry||'–')+' · Land '+country))return;
  for(let i=0;i<rows.length;i+=1000){const part=rows.slice(i,i+1000);const r=await bulkRPC({source,rights:true,rows:part},seq);done+=part.length;if(r.repeat)repeat+=part.length;put('bMsg',done+' / '+rows.length+' erfasst · '+repeat+' bereits übermittelt')}
  e('bFile').value='';e('bRights').checked=false;await bulkList()
  }catch(err){if(seq===bulkEpoch)put('bMsg',done+' Zeilen bestätigt. '+(err instanceof SyntaxError?'JSON prüfen.':err.message)+' Identische Blöcke werden beim erneuten Import erkannt.')}
