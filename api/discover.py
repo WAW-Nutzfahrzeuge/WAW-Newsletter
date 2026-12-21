@@ -80,13 +80,21 @@ class handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(json.dumps(data).encode())
     def do_POST(self):
-        token=self.headers.get('Authorization','')
-        if not re.fullmatch(r'Bearer [\w.-]+',token):return self.reply(401,{})
-        try:
-            req=Request('https://rbetonqjtensdqurkyga.supabase.co/rest/v1/rpc/waw_bulk_v1',data=b'{"p":{}}',headers={'Authorization':token,'apikey':os.environ['SUPABASE_PUBLISHABLE_KEY'],'Content-Type':'application/json'})
-            with urlopen(req,timeout=6) as r:
-                if not isinstance(json.load(r).get('jobs'),list):return self.reply(403,{})
-        except Exception:return self.reply(403,{'error':'Portalberechtigung prüfen.'})
+        ticket=self.headers.get('X-WAW-Pilot')
+        if ticket:
+            try:
+                req=Request('https://rbetonqjtensdqurkyga.supabase.co/rest/v1/rpc/waw_ov_redeem',data=json.dumps(dict(ticket=ticket,scope='discover')).encode(),headers={'apikey':os.environ['SUPABASE_PUBLISHABLE_KEY'],'Content-Type':'application/json'})
+                with urlopen(req,timeout=6) as r:
+                    if json.load(r) is not True:return self.reply(403,{'error':'Ticket abgelehnt'})
+            except Exception:return self.reply(403,{'error':'Ticketprüfung fehlgeschlagen'})
+        else:
+            token=self.headers.get('Authorization','')
+            if not re.fullmatch(r'Bearer [\w.-]+',token):return self.reply(401,{})
+            try:
+                req=Request('https://rbetonqjtensdqurkyga.supabase.co/rest/v1/rpc/waw_bulk_v1',data=b'{"p":{}}',headers={'Authorization':token,'apikey':os.environ['SUPABASE_PUBLISHABLE_KEY'],'Content-Type':'application/json'})
+                with urlopen(req,timeout=6) as r:
+                    if not isinstance(json.load(r).get('jobs'),list):return self.reply(403,{})
+            except Exception:return self.reply(403,{'error':'Portalberechtigung prüfen.'})
         try:
             size=int(self.headers.get('Content-Length','0'))
             if not 0<size<=32000:raise ValueError()
