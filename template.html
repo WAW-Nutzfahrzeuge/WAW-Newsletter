@@ -188,7 +188,14 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 </div><div><div id=nTarget></div><small>TEXTVORSCHAU</small><h3 id=nPreviewSubject></h3><pre id=nPreview></pre></div></div>
 </article></main><main id=research hidden><div class=bar><div><h1>Firmenrecherche</h1><p class=muted>Firmen finden, Funktionsadressen prüfen und intern vormerken</p></div><button id=rReload>Aktualisieren</button></div>
 <p id=rInfo role=status></p><article style="margin:16px 0;padding:20px;border:1px solid #879ba855;border-radius:16px">
-<div class=bar><h2>Overture · Speditionen DE</h2><button id=ovRefresh>Aktualisieren</button></div>
+<div class=bar><h2>Overture · Automatische Recherche</h2><button id=ovToggle disabled>Status laden</button><button id=ovRefresh>Aktualisieren</button></div>
+<p id=ovState role=status></p>
+<p>Deutschland · Speditionen, Entsorgung, Bau, Tiefbau, Dachdecker, Kurierdienste. Österreich, Schweiz, Niederlande und Polen · Speditionen. Eine Kombination pro Stunde.</p>
+<div style="padding:14px;border:1px solid #879ba855;border-radius:12px"><strong id=ovGoal></strong><progress id=ovBar value=0 max=1000000 style="width:100%;accent-color:#08746b"></progress><small>Eindeutige Adressen im Overture-Prüfbereich. Zustellbarkeit und Versandfreigabe sind separat zu prüfen.</small></div>
+<details style="padding:12px 0"><summary style="cursor:pointer;font-weight:650">Kosten und Nutzung · laufender Monat</summary><p id=ovUsage></p>
+<p>Rechnungsbeträge bei Bedarf in Euro eintragen. Leere Felder bleiben offen. Keine automatische Abfrage der Rechnungen.</p>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px"><label>Vercel (€)<input id=ovAmt0 type=number min=0 max=9999999 step=0.01 placeholder="Offen"></label><label>n8n (€)<input id=ovAmt1 type=number min=0 max=9999999 step=0.01 placeholder="Offen"></label><label>Supabase (€)<input id=ovAmt2 type=number min=0 max=9999999 step=0.01 placeholder="Offen"></label><label>MailVeri (€)<input id=ovAmt3 type=number min=0 max=9999999 step=0.01 placeholder="Offen"></label></div>
+<p id=ovTotal role=status></p><button id=ovSave disabled>Beträge speichern</button></details>
 <p>Täglich 08–17 Uhr · bis zu 1.000 Firmen pro Tag · MailVeri bis zu 300 Prüfungen am Tag · kein Versand</p>
 <p id=ovCredit role=status></p><div id=ovStats style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px"></div>
 <p class=muted>Heute und gestern zeigen den Dauerbetrieb. Gesamt enthält auch die Overture-Piloten. Treffer vor Dubletten- und Sperrlistenprüfung. MailVeri zählt reservierte Prüfungen und technisch gültige Ergebnisse.</p></article>
@@ -869,13 +876,45 @@ function timedAdd(states){
  put('tAlert','');timedRender()
 }
 let ovSeq=0
+const ovInputs=()=>[0,1,2,3].map(i=>e('ovAmt'+i))
+let ovDirty=false
+for(const field of ovInputs())field.oninput=()=>{ovDirty=true}
+async function ovRpc(name,data){
+ const r=await fetch(base+'/rest/v1/rpc/waw_ov_'+name,{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(data)})
+ if(!r.ok)throw Error('Anfrage fehlgeschlagen')
+ return r.json()
+}
+function ovCosts(c){
+ const vals=c.items||[null,null,null,null]
+ ovInputs().forEach((el,i)=>el.value=vals[i]??'')
+ const known=vals.filter(v=>v!=null)
+ put('ovTotal',c.month.slice(0,7)+' · '+known.length+' von 4 erfasst · '+(known.length?known.reduce((a,b)=>a+Number(b),0).toLocaleString('de-DE',{style:'currency',currency:'EUR'}):'Summe offen'))
+ e('ovSave').disabled=false
+}
+e('ovSave').onclick=async()=>{
+ if(!ovInputs().every(el=>el.reportValidity()))return
+ const seq=ovSeq
+ try{const c=await ovRpc('panel',{amounts:ovInputs().map(el=>el.value===''?null:Number(el.value))});if(seq===ovSeq){ovDirty=false;ovCosts(c)}}
+ catch{if(seq===ovSeq)put('ovTotal','Speichern fehlgeschlagen.')}
+}
+function ovPanel(d){
+ const toggle=e('ovToggle')
+ toggle.disabled=false;toggle.textContent=d.paused?'Fortsetzen':'Recherche pausieren'
+ put('ovState',d.paused?'Pausiert · Keine neuen Suchen oder MailVeri-Prüfungen. Bereits gestartete Blöcke laufen zu Ende.':'Aktiv · Pausieren stoppt neue Overture-Blöcke und deren MailVeri-Prüfungen.')
+ toggle.onclick=async()=>{toggle.disabled=true;try{await ovRpc('pause',{stop:!d.paused});await ovLoad()}catch{put('ovState','Änderung fehlgeschlagen. Bitte aktualisieren.');toggle.disabled=false}}
+ e('ovBar').value=d.total
+ put('ovGoal',d.total.toLocaleString('de-DE')+' / 1.000.000 Adressen · '+(d.total/10000).toLocaleString('de-DE',{maximumFractionDigits:4})+' %')
+ put('ovUsage',d.monthRuns+' Rechercheblöcke · '+d.monthChecks+' reservierte Prüfungen · Overture-Datenzugriff kostenlos · keine Apify-Aufrufe in diesem Ablauf.')
+ if(!ovDirty)ovCosts(d)
+}
 async function ovLoad(){
  if(!token||e('research').hidden)return
  const seq=++ovSeq
  try{
- const r=await fetch(base+'/rest/v1/rpc/waw_ov_stats',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}'})
+ const r=await fetch(base+'/rest/v1/rpc/waw_ov_panel',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}'})
  const d=await r.json();if(seq!==ovSeq)return
  if(!r.ok)throw Error()
+ ovPanel(d)
  const warn=d.balance==null||d.balance<=100
  e('ovCredit').style.color=warn?'#b45309':''
  put('ovCredit',(d.balance==null?'Kontostand unbekannt':d.balance+' Credits · Stand '+new Date(d.checked).toLocaleString('de-DE',{timeZone:'Europe/Berlin'}))+' · '+d.waiting+' in der Warteschlange'+(warn?' · Prüfung pausiert. Reserve 100 Credits.':d.days[0].attempts>=300?' · Tageslimit erreicht.':''))
@@ -915,7 +954,7 @@ e('tStart').onclick=()=>{
  if(confirm(targets.length+' Ziele für maximal '+hours+' Stunden starten? Bis zu '+usd+' USD Apify plus bis zu '+checks+' MailVeri-Prüfungen und n8n-Kosten.'))timedCall({op:'start',confirm:'providers',targets,hours,usd,checks,qty,retry:e('tRetry').checked})
 };
 function leaveResearch(){
- e('tWarning').hidden=true;timedSeq++;timedBusy=false;timedLast=null;timedTargets.clear();timedRender();e('tSetup').open=false;e('tStop').hidden=true;ovSeq++;e('ovStats').replaceChildren();put('ovCredit','');e('tStats').replaceChildren();for(const id of ['tNote','tAlert','tStatus'])put(id,'');bulkReset();
+ e('tWarning').hidden=true;timedSeq++;timedBusy=false;timedLast=null;timedTargets.clear();timedRender();e('tSetup').open=false;e('tStop').hidden=true;ovSeq++;ovDirty=false;ovInputs().forEach(el=>el.value='');for(const id of ['ovTotal','ovUsage','ovState','ovGoal'])put(id,'');e('ovBar').value=0;e('ovToggle').disabled=true;e('ovSave').disabled=true;e('ovStats').replaceChildren();put('ovCredit','');e('tStats').replaceChildren();for(const id of ['tNote','tAlert','tStatus'])put(id,'');bulkReset();
  clearInterval(rTimer);rSeq++;rLoading=false;researchData=null;
  e('research').hidden=true;e('rOpen').className='';
  for(const k of ['rPlans','rJobs','rSector','rCountry','rInfo','rTime'])e(k).replaceChildren();
