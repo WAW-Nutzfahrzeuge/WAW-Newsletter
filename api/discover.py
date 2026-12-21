@@ -27,7 +27,8 @@ def pick(row,country,pattern,seen):
     name=re.sub(r'[\s|]+',' ',(row.get('names') or {}).get('primary') or '').strip()
     cat=(row.get('taxonomy') or row.get('categories') or {}).get('primary') or ''
     if addr.get('country')!=country or not name or len(name)>250 or 'closed' in str(row.get('operating_status')).lower():return
-    if 'trucking' in pattern.pattern and re.search(r'zeltlogistik|eventlogistik|fahrzeugvermietung|clinical services|taxi|umzüge|personalvermittlung',name.lower()):return
+    if 'trucking' in pattern.pattern and re.search(r'eisenbahn|seenbahn|railroad|zeltlogistik|eventlogistik|fahrzeugvermietung|clinical services|taxi|umzüge|personalvermittlung',name.lower()):return
+    if "trucking" in pattern.pattern and re.search("railroad|railway|air_freight",cat.lower()):return
     if not pattern.search((cat+' '+name).lower()):return
     for value in row.get('websites') or []:
         if not value:continue
@@ -101,16 +102,16 @@ class handler(BaseHTTPRequestHandler):
             except Exception:return self.reply(403,{'error':'Portalberechtigung prüfen.'})
         try:
             size=int(self.headers.get('Content-Length','0'))
-            if not 0<size<=32000:raise ValueError()
+            if not 0<size<=(2500000 if ticket else 32000):raise ValueError()
             p=json.loads(self.rfile.read(size))
             country=p['country']
             if not re.fullmatch('[A-Z]{2}',country):raise ValueError()
-            seen=set(p.get('exclude',[])[:100])
+            seen=set(p.get('exclude',[])[:80000 if ticket else 100])
             label=p['sector'][:160]
         except Exception:return self.reply(400,{'error':'Suchdaten prüfen.'})
         try:pattern=matcher(label)
         except ValueError as ex:return self.reply(400,{'error':str(ex)})
-        try:result=discover(country,pattern,seen,100 if ticket and p.get("pilot100") is True else 5)
+        try:result=discover(country,pattern,seen,max(1,min(100,int(p.get("limit",100)))) if ticket and p.get("pilot100") is True else 5)
         except Exception as exc:
             print('Overture',type(exc).__name__,str(exc)[:180])
             return self.reply(503,{'error':'Overture-Daten konnten nicht geladen werden.'})
