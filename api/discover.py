@@ -5,7 +5,7 @@ import json,os,re,time,functools
 
 # Match only the selected activity, never the whole sector group.
 RULES=[
- ('spedition|güterverkehr|gütertransport|logistik|transportunternehmen',r'spedition|gütertransport|freight|trucking|cargo_and_freight|logistics?_service|logistik|haulage'),
+ ('spedition|güterverkehr|gütertransport|logistik|transportunternehmen',r'spedition|gütertransport|freight|trucking|cargo_and_freight|haulage|\btransporte\b|\btransport(?:unternehmen|logistik)\b'),
  ('beton',r'beton|concrete'),
  ('entsorg|recycl|abfall',r'entsorg|recycl|waste_management|abfall'),
  ('dachdeck',r'dachdeck|roofing'),
@@ -27,6 +27,7 @@ def pick(row,country,pattern,seen):
     name=re.sub(r'[\s|]+',' ',(row.get('names') or {}).get('primary') or '').strip()
     cat=(row.get('taxonomy') or row.get('categories') or {}).get('primary') or ''
     if addr.get('country')!=country or not name or len(name)>250 or 'closed' in str(row.get('operating_status')).lower():return
+    if 'trucking' in pattern.pattern and re.search(r'zeltlogistik|eventlogistik|fahrzeugvermietung|clinical services|taxi|umzüge|personalvermittlung',name.lower()):return
     if not pattern.search((cat+' '+name).lower()):return
     for value in row.get('websites') or []:
         if not value:continue
@@ -36,6 +37,9 @@ def pick(row,country,pattern,seen):
         except (ValueError,UnicodeError):continue
         if u.scheme not in ('http','https') or u.username or not re.fullmatch(r'([a-z0-9-]+\.)+[a-z]{2,}',h) or len(h)>250:continue
         if h in seen or re.search(r'(^|\.)(facebook|instagram|linkedin|youtube|google|x|twitter|linktr)\.(com|ee|de)$',h):continue
+        if country=='DE' and re.search(r'\.(ch|at|pl|nl|fr|be|it|dk)$',h):continue
+        if 'name:'+name.casefold() in seen:continue
+        seen.add('name:'+name.casefold())
         seen.add(h)
         return dict(company=name,website=h,category=cat,id=row.get('id'))
 
@@ -52,7 +56,7 @@ def source(day):
         if files:return release,ds.dataset(files,filesystem=store,format='parquet')
     raise RuntimeError('No release')
 
-def discover(country,pattern,seen):
+def discover(country,pattern,seen,limit=5):
     import pyarrow.dataset as ds
     end=time.monotonic()+95
     release,data=source(int(time.time()//86400))
@@ -69,7 +73,7 @@ def discover(country,pattern,seen):
         for row in batch.to_pylist():
             hit=pick(row,country,pattern,seen)
             if hit:result['companies'].append(hit)
-            if len(result['companies'])==5:return result
+            if len(result['companies'])==limit:return result
     return result
 
 class handler(BaseHTTPRequestHandler):
@@ -106,7 +110,7 @@ class handler(BaseHTTPRequestHandler):
         except Exception:return self.reply(400,{'error':'Suchdaten prüfen.'})
         try:pattern=matcher(label)
         except ValueError as ex:return self.reply(400,{'error':str(ex)})
-        try:result=discover(country,pattern,seen)
+        try:result=discover(country,pattern,seen,100 if ticket and p.get("pilot100") is True else 5)
         except Exception as exc:
             print('Overture',type(exc).__name__,str(exc)[:180])
             return self.reply(503,{'error':'Overture-Daten konnten nicht geladen werden.'})
