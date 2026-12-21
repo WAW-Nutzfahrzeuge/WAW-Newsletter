@@ -32,11 +32,11 @@ export function extract(html,url,domain){
  const emails=new Set(),links=new Set()
  for(const m of clean.matchAll(/[\w.+%-]{1,64}@[a-z0-9.-]{1,253}/gi)){
  const email=m[0].toLowerCase().replace(/\.$/,'')
- if(email.split('@')[1]===domain&&/^(info|kontakt|contact|office|mail|zentrale|dispo|disposition|fuhrpark|fleet|service|enquiries|verkauf|sales)@/.test(email))emails.add(email)
+ if(email.split('@')[1]===domain&&/^(info|kontakt|contact|office|mail|zentrale|dispo|disposition|fuhrpark|fleet|service|enquiries|verkauf|sales|einkauf|purchasing|procurement|verwaltung|fuhrparkmanagement|transport|logistik|logistics|anfrage|anfragen|kundendienst|kundenservice|vertrieb|disposition\.national|disposition\.international)@/.test(email))emails.add(email)
  }
  for(const m of clean.matchAll(/<a\s[^>]{0,800}?href\s*=\s*["']([^"'?#]{1,300})["']/gi)){
  try{const u=new URL(m[1],url)
- if(!u.pathname.includes("%")&&!u.pathname.toLowerCase().startsWith("/wp-admin/")&&u.origin===url.origin&&!u.username&&!u.password&&/\/(kontakt|contact|impressum|imprint|legal-notice)([./_-]|$)/i.test(u.pathname))links.add(u.href)
+ if(!u.pathname.includes("%")&&!u.pathname.toLowerCase().startsWith("/wp-admin/")&&u.origin===url.origin&&!u.username&&!u.password&&/\/(kontakt|contact|impressum|imprint|legal-notice|kontaktformular|ansprechpartner|standorte|contact-us|unternehmen|about-us|locations)([./_-]|$)/i.test(u.pathname))links.add(u.href)
  }catch{}
  }
  return {emails:[...emails],links:[...links]}
@@ -97,7 +97,7 @@ async function loadPolicy(root,get,wait){
  let u=new URL('/robots.txt',root)
  for(let i=0;i<=5;i++){
  let r
- try{r=await get(u)}catch{throw Error('robots.txt Abruf fehlgeschlagen')}
+ try{r=await get(u)}catch(e){const reason=/^(ENOTFOUND|ENODATA|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ERR_TLS_CERT_ALTNAME_INVALID|CERT_HAS_EXPIRED)$/.test(e.code)?e.code:e.name==='TimeoutError'?'TIMEOUT':['DNS','Dateityp','Adresse blockiert'].includes(e.message)?e.message:'NETZ';throw Error('robots.txt Abruf fehlgeschlagen '+reason)}
  if(r.status===200)return policy(r.html)
  if([404,410].includes(r.status))return policy('')
  if(![301,302,303,307,308].includes(r.status)||!r.location)throw Error('robots.txt HTTP '+r.status)
@@ -114,7 +114,15 @@ export async function crawl(input,get=request,wait=sleep){
  let home,rules
  const policies=new Map()
  for(let i=0;i<5;i++){
- if(!policies.has(root.origin))policies.set(root.origin,await loadPolicy(root,get,wait))
+ if(!policies.has(root.origin)){
+ try{policies.set(root.origin,await loadPolicy(root,get,wait))}
+ catch(e){
+ if(i===0&&root.hostname===domain&&/fehlgeschlagen (ENOTFOUND|ENODATA|ECONNREFUSED|ECONNRESET|TIMEOUT|ERR_TLS_CERT_ALTNAME_INVALID|CERT_HAS_EXPIRED|DNS|NETZ)$/.test(e.message)){
+ issues.push(e.message);root=new URL('https://www.'+domain);continue
+ }
+ throw e
+ }
+ }
  rules=policies.get(root.origin)
  if(!rules.allows(root))throw Error('robots.txt Startseite gesperrt')
  await wait(rules.delay)
@@ -137,7 +145,7 @@ export async function crawl(input,get=request,wait=sleep){
  if(rules.allows(new URL(x)))return true
  if(!issues.includes('Unterseite laut robots.txt gesperrt'))issues.push('Unterseite laut robots.txt gesperrt')
  return false
- }).slice(0,2)){
+ }).sort((a,b)=>Number(/kontakt|impressum|contact|imprint/i.test(b))-Number(/kontakt|impressum|contact|imprint/i.test(a))).slice(0,5)){
  await wait(rules.delay)
  try{const page=await get(new URL(link))
  if(page.status===200)read(page,new URL(link))
@@ -161,5 +169,5 @@ export default async function handler(req,res){
  if(!auth.ok||!Array.isArray((await auth.json())?.jobs))return res.status(403).end()
  }}catch{return res.status(503).end()}
  try{return res.json(await crawl(website))}
- catch(err){return res.status(422).json({error:/^(HTTP \d+|robots\.txt (?:HTTP \d+|ungültig|Startseite gesperrt|Weiterleitung blockiert|Wartezeit zu lang|Abruf fehlgeschlagen)|Weiterleitung blockiert|Domain prüfen|Adresse blockiert)$/.test(err.message)?err.message:'Website nicht erreichbar oder nicht auswertbar'})}
+ catch(err){return res.status(422).json({error:/^(HTTP \d+|robots\.txt (?:HTTP \d+|ungültig|Startseite gesperrt|Weiterleitung blockiert|Wartezeit zu lang|Abruf fehlgeschlagen [A-Z_]+|Abruf fehlgeschlagen (?:Dateityp|Adresse blockiert))|Weiterleitung blockiert|Domain prüfen|Adresse blockiert)$/.test(err.message)?err.message:'Website nicht erreichbar oder nicht auswertbar'})}
 }
