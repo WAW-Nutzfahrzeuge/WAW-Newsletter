@@ -187,8 +187,13 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 <button id=nSave class=primary>Arbeitsfassung speichern</button>
 </div><div><div id=nTarget></div><small>TEXTVORSCHAU</small><h3 id=nPreviewSubject></h3><pre id=nPreview></pre></div></div>
 </article></main><main id=research hidden><div class=bar><div><h1>Firmenrecherche</h1><p class=muted>Firmen finden, Funktionsadressen prüfen und intern vormerken</p></div><button id=rReload>Aktualisieren</button></div>
-<p id=rInfo role=status></p><article id=timedBox style="margin:16px 0;padding:20px;border:1px solid #879ba855;border-radius:16px">
-<div class=bar><h2>Automatische Firmenrecherche</h2><button id=tRefresh>Aktualisieren</button></div>
+<p id=rInfo role=status></p><article style="margin:16px 0;padding:20px;border:1px solid #879ba855;border-radius:16px">
+<div class=bar><h2>Overture · Speditionen DE</h2><button id=ovRefresh>Aktualisieren</button></div>
+<p>Täglich 08–17 Uhr · bis zu 1.000 Firmen pro Tag · MailVeri bis zu 300 Prüfungen am Tag · kein Versand</p>
+<p id=ovCredit role=status></p><div id=ovStats style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px"></div>
+<p class=muted>Heute und gestern zeigen den Dauerbetrieb. Gesamt enthält auch die Overture-Piloten. Treffer vor Dubletten- und Sperrlistenprüfung. MailVeri zählt reservierte Prüfungen und technisch gültige Ergebnisse.</p></article>
+<article id=timedBox style="margin:16px 0;padding:20px;border:1px solid #879ba855;border-radius:16px">
+<div class=bar><h2>Apify · Zeitlauf</h2><button id=tRefresh>Aktualisieren</button></div>
 <p id=tWarning role=alert hidden style="padding:12px;border:1px solid #d99036;border-radius:12px"></p><p id=tStatus role=status>Kein Lauf geladen</p><div id=tStats style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px"></div>
 <p id=tNote class=muted></p><button id=tStop class=stop hidden>Lauf stoppen</button>
 <details id=tSetup><summary style="cursor:pointer;font-weight:650">Zeitlauf vorbereiten</summary>
@@ -863,7 +868,24 @@ function timedAdd(states){
  for(const region of areas){if(timedTargets.size>=500||region.length>90)break;timedTargets.set(JSON.stringify([industry,country,region.toLowerCase()]),{industry,country,region,label:sector.selectedOptions[0].textContent+' · '+country+' '+region})}
  put('tAlert','');timedRender()
 }
+let ovSeq=0
+async function ovLoad(){
+ if(!token||e('research').hidden)return
+ const seq=++ovSeq
+ try{
+ const r=await fetch(base+'/rest/v1/rpc/waw_ov_stats',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}'})
+ const d=await r.json();if(seq!==ovSeq)return
+ if(!r.ok)throw Error()
+ const warn=d.balance==null||d.balance<=100
+ e('ovCredit').style.color=warn?'#b45309':''
+ put('ovCredit',(d.balance==null?'Kontostand unbekannt':d.balance+' Credits · Stand '+new Date(d.checked).toLocaleString('de-DE',{timeZone:'Europe/Berlin'}))+' · '+d.waiting+' in der Warteschlange'+(warn?' · Prüfung pausiert. Reserve 100 Credits.':d.days[0].attempts>=300?' · Tageslimit erreicht.':''))
+ const box=e('ovStats');box.replaceChildren()
+ d.days.forEach((v,i)=>{const card=node('div','');card.style.cssText='padding:12px;border:1px solid #879ba855;border-radius:12px';card.append(node('strong',['Heute','Gestern','Gesamt'][i]),node('p',v.firms+' Firmen · '+v.hits+' Treffer'),node('small',v.attempts+' Prüfungen · '+v.valid+' gültig'));box.append(card)})
+ }catch{if(seq===ovSeq)put('ovCredit','Statistik nicht verfügbar. Bitte aktualisieren.')}
+}
+e('ovRefresh').onclick=ovLoad
 async function timedCall(p={}){
+ ovLoad();
  if(timedBusy||e('research').hidden||!token)return;
  timedBusy=true;const seq=++timedSeq;timedRender();
  try{
@@ -893,7 +915,7 @@ e('tStart').onclick=()=>{
  if(confirm(targets.length+' Ziele für maximal '+hours+' Stunden starten? Bis zu '+usd+' USD Apify plus bis zu '+checks+' MailVeri-Prüfungen und n8n-Kosten.'))timedCall({op:'start',confirm:'providers',targets,hours,usd,checks,qty,retry:e('tRetry').checked})
 };
 function leaveResearch(){
- e('tWarning').hidden=true;timedSeq++;timedBusy=false;timedLast=null;timedTargets.clear();timedRender();e('tSetup').open=false;e('tStop').hidden=true;e('tStats').replaceChildren();for(const id of ['tNote','tAlert','tStatus'])put(id,'');bulkReset();
+ e('tWarning').hidden=true;timedSeq++;timedBusy=false;timedLast=null;timedTargets.clear();timedRender();e('tSetup').open=false;e('tStop').hidden=true;ovSeq++;e('ovStats').replaceChildren();put('ovCredit','');e('tStats').replaceChildren();for(const id of ['tNote','tAlert','tStatus'])put(id,'');bulkReset();
  clearInterval(rTimer);rSeq++;rLoading=false;researchData=null;
  e('research').hidden=true;e('rOpen').className='';
  for(const k of ['rPlans','rJobs','rSector','rCountry','rInfo','rTime'])e(k).replaceChildren();
