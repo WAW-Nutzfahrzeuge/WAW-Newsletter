@@ -188,17 +188,17 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 </div><div><div id=nTarget></div><small>TEXTVORSCHAU</small><h3 id=nPreviewSubject></h3><pre id=nPreview></pre></div></div>
 </article></main><main id=research hidden><div class=bar><div><h1>Firmenrecherche</h1><p class=muted>Firmen finden, Funktionsadressen prüfen und intern vormerken</p></div><button id=rReload>Aktualisieren</button></div>
 <p id=rInfo role=status></p><article style="margin:16px 0;padding:20px;border:1px solid #879ba855;border-radius:16px">
-<div class=bar><h2>Firmenrecherche · Alle Quellen</h2><button id=ovToggle disabled>Status laden</button><button id=ovRefresh>Aktualisieren</button></div>
+<div class=bar><h2>E-Mail-Bestand · Alle Quellen</h2><button id=ovToggle disabled>Status laden</button><button id=ovRefresh>Aktualisieren</button></div>
 <p id=ovState role=status></p>
 <p>Bis zu 950 Einträge täglich · 800 Overture, je 50 OpenStreetMap und TED, je 25 Register Frankreich und GLEIF. Deutschland und neun weitere Länder in der Overture-Rotation.</p>
-<div style="padding:14px;border:1px solid #879ba855;border-radius:12px"><strong id=ovGoal></strong><progress id=ovBar value=0 max=5000 style="width:100%;accent-color:#08746b"></progress><small>Eindeutige Adressen aus der automatischen Recherche. Zustellbarkeit und Versandfreigabe sind separat zu prüfen.</small></div>
+<div style="padding:14px;border:1px solid #879ba855;border-radius:12px"><strong id=ovGoal></strong><progress id=ovBar value=0 max=5000 style="width:100%;accent-color:#08746b"></progress><small>Jede E-Mail-Adresse zählt einmal, einschließlich gesperrter Kontakte. Eine technische Bestätigung ist keine Versandfreigabe.</small></div>
 <details style="padding:12px 0"><summary style="cursor:pointer;font-weight:650">Kosten und Nutzung · laufender Monat</summary><p id=ovUsage></p>
 <p>Rechnungsbeträge bei Bedarf in Euro eintragen. Leere Felder bleiben offen. Keine automatische Abfrage der Rechnungen.</p>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px"><label>Vercel (€)<input id=ovAmt0 type=number min=0 max=9999999 step=0.01 placeholder="Offen"></label><label>n8n (€)<input id=ovAmt1 type=number min=0 max=9999999 step=0.01 placeholder="Offen"></label><label>Supabase (€)<input id=ovAmt2 type=number min=0 max=9999999 step=0.01 placeholder="Offen"></label><label>MailVeri (€)<input id=ovAmt3 type=number min=0 max=9999999 step=0.01 placeholder="Offen"></label></div>
 <p id=ovTotal role=status></p><button id=ovSave disabled>Beträge speichern</button></details>
 <p>Täglich 08–17 Uhr · bis zu 1.000 Firmen pro Tag · MailVeri bis zu 300 Prüfungen am Tag · kein Versand</p>
 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap-Mitwirkende · ODbL</a><section id=wawDaily style="padding:14px 0"></section><p id=ovCredit role=status></p><div id=ovStats style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px"></div>
-<p class=muted>Die drei Karten zeigen Overture-Firmen und Rohtreffer sowie quellenübergreifende MailVeri-Prüfungen. Die Tabelle zeigt bis zu 31 Tage. Quellen sind außerdem TED, GLEIF und Recherche d’entreprises. MailVeri zählt reservierte Prüfungen und technisch gültige Ergebnisse.</p></article>
+<p class=muted>Die Tabelle zeigt bis zu 31 Tage. Bei Apify zählen neu aufgenommene Firmen, bei den anderen Quellen untersuchte Einträge. Die drei Karten zeigen Overture-Rohtreffer und die separate MailVeri-Warteschlange der kostenlosen Quellen.</p></article>
 <article id=timedBox style="margin:16px 0;padding:20px;border:1px solid #879ba855;border-radius:16px">
 <div class=bar><h2>Apify · Zeitlauf</h2><button id=tRefresh>Aktualisieren</button></div>
 <p id=tWarning role=alert hidden style="padding:12px;border:1px solid #d99036;border-radius:12px"></p><p id=tStatus role=status>Kein Lauf geladen</p><div id=tStats style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px"></div>
@@ -910,26 +910,27 @@ function wawDaily(d){
  put('ovGoal',number(d.total)+' / 5.000 Adressen · '+number(d.confirmed||0)+' technisch bestätigt · '+number(remaining)+' fehlen')
  e('ovBar').value=Math.min(goal,d.total)
  const headline=node('strong',!remaining?'Etappenziel erreicht':days<2||!rate?'Prognose ab zwei abgeschlossenen Tagen mit messbarem Zuwachs':'Noch ca. '+number(Math.ceil(remaining/rate))+' Tage bei Ø '+number(Math.round(rate))+' neuen Adressen pro Tag')
+ box.append(node('p',number(d.unknown||0)+' ungeklärt oder noch ungeprüft · '+number(d.catchAll||0)+' Catch-all · Stand '+new Date().toLocaleTimeString('de-DE',{timeZone:'Europe/Berlin'})+' Uhr (Berlin)'))
  box.append(headline,node('p','Grundlage sind bis zu sieben abgeschlossene Kalendertage einschließlich Tagen ohne Treffer. Das Fernziel bleibt 1 Million.'))
  const scroll=node('div','');scroll.style.cssText='max-height:355px;overflow:auto'
  const table=node('table','');table.style.cssText='width:100%;font-size:13px;text-align:left;white-space:nowrap'
  const add=(cells,head=false)=>{const tr=document.createElement('tr');for(const v of cells){const td=node(head?'th':'td',String(v));td.style.cssText='padding:8px;border-bottom:1px solid #879ba844;'+(head?'position:sticky;top:0;background:#124b49;color:white':'');tr.append(td)}table.append(tr)}
- add(['Tag','Quelle','Land','Branche','Geprüfte Einträge','Neue E-Mails','Davon bestätigt','Offene Läufe'],true)
+ add(['Tag','Quelle','Land','Branche','Firmen / Einträge','Neue E-Mails','Davon bestätigt','Offene Läufe'],true)
  for(const r of rows)add([r.day.split('-').reverse().join('.'),r.src==='FR'?'Register FR':r.src,r.country,r.niche||'–',r.examined,r.added,r.valid,r.pending])
  scroll.append(table);box.append(scroll,node('small','Heute '+sum(now,'examined')+' Einträge · '+sum(now,'added')+' neue Adressen. Aktuell '+(d.mxHold||0)+' Adressen ohne positiven MX-Befund. Register liefern zunächst Firmennamen.'))
 }
 function ovPanel(d){
  const toggle=e('ovToggle')
- toggle.disabled=false;toggle.textContent=d.paused?'Fortsetzen':'Recherche pausieren'
- put('ovState',d.paused?'Pausiert · Keine neuen Suchen oder MailVeri-Prüfungen. Bereits gestartete Blöcke laufen zu Ende.':'Aktiv · Pausieren stoppt neue Suchläufe, DNS- und MailVeri-Prüfungen.')
+ toggle.disabled=false;toggle.textContent=d.paused?'Kostenlose Quellen fortsetzen':'Kostenlose Quellen pausieren'
+ put('ovState',d.paused?'Kostenlose Quellen pausiert · Apify-Zeitläufe separat stoppen. Bereits gestartete Blöcke laufen zu Ende.':'Kostenlose Quellen aktiv · Die Pause gilt für diese Quellen und ihre Prüfungen. Apify-Zeitläufe separat stoppen.')
  toggle.onclick=async()=>{toggle.disabled=true;try{await ovRpc('pause',{stop:!d.paused});await ovLoad()}catch{put('ovState','Änderung fehlgeschlagen. Bitte aktualisieren.');toggle.disabled=false}}
  wawDaily(d)
- put('ovUsage',d.monthRuns+' Rechercheblöcke · '+d.monthChecks+' reservierte Prüfungen · Overture-Datenzugriff kostenlos · keine Apify-Aufrufe in diesem Ablauf.')
+ put('ovUsage',d.monthRuns+' Rechercheblöcke ohne Apify · '+d.monthChecks+' reservierte Prüfungen · Overture-Datenzugriff kostenlos · Apify-Verbrauch siehe Anbieterkonto.')
  if(!ovDirty)ovCosts(d)
 }
 async function ovLoad(){
  if(!token||e('research').hidden)return
- const seq=++ovSeq
+ window.wawRefreshed=Date.now();const seq=++ovSeq
  try{
  const r=await fetch(base+'/rest/v1/rpc/waw_ov_panel',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}'})
  const d=await r.json();if(seq!==ovSeq)return
@@ -1098,7 +1099,7 @@ e('rOpen').onclick=()=>{
  if(!e('research').hidden||busy||!discard()||!ok())return;
  if(dirty())detail(cur);forgetNews();e('fleet').hidden=true;e('research').hidden=false;
  for(const id of ['all','work','later'])e(id).className='';
- e('rOpen').className='on';researchCall();timedCall();rTimer=setInterval(()=>{if(!document.hidden&&(timedLast?.active||timedLast?.running))timedCall();if(!document.hidden&&!rEditing&&(researchData?.schedules?.some(s=>s.enabled)||researchData?.jobs.some(j=>['Wartet','Firmensuche','Webseiten','Validierung'].includes(j.stage))))researchCall('list',{},true)},20000)
+ e('rOpen').className='on';researchCall();timedCall();rTimer=setInterval(()=>{if(!document.hidden&&(timedLast?.active||timedLast?.running))timedCall();else if(!document.hidden&&!e('research').hidden&&Date.now()-(window.wawRefreshed||0)>60000)ovLoad();if(!document.hidden&&!rEditing&&(researchData?.schedules?.some(s=>s.enabled)||researchData?.jobs.some(j=>['Wartet','Firmensuche','Webseiten','Validierung'].includes(j.stage))))researchCall('list',{},true)},20000)
 };
 e('rSearch').oninput=sectors;e('rReload').onclick=()=>researchCall();
 e('rDraft').onclick=()=>{
