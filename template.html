@@ -209,11 +209,11 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 <div id=tTargets style="max-height:160px;overflow:auto;margin:12px 0"></div>
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px">
 <label>Laufzeit in Stunden<input id=tHours type=number min=1 max=24 required value=10></label>
-<label>Apify-Limit in USD<input id=tUsd type=number min=2 max=100 required value=20></label>
+
 <label>MailVeri-Prüflimit<input id=tChecks type=number min=1 max=5000 required value=500></label>
 <label>Firmen je Auftrag<input id=tQty type=number min=1 max=100 required value=50></label></div>
-<label><input id=tRetry type=checkbox> Bei Netzwerk- oder Serverfehlern frühestens nach 10 Minuten, bei Anfragelimits nach 30 Minuten einmal erneut versuchen. Nur ohne neue Firmen oder Kontakte und mit erneuter Budgetreservierung.</label>
-<p id=tEstimate></p><p class=muted>Einmaliger Lauf. Ziele der letzten 30 Tage mit abgeschlossenem Auftrag werden übersprungen. 2 USD Apify-Reserve je Versuch. MailVeri und n8n werden separat abgerechnet. Limits gelten nur für diesen Lauf. Andere Aufträge haben Vorrang. Kein Mailversand.</p>
+<label><input id=tRetry type=checkbox> Bei Netzwerk- oder Serverfehlern frühestens nach 10 Minuten, bei Anfragelimits nach 30 Minuten einmal erneut versuchen. Nur ohne neue Firmen oder Kontakte und mit erneuter Reservierung der Prüfzahl.</label>
+<p id=tEstimate></p><p class=muted>Einmaliger Lauf. Ziele der letzten 30 Tage mit abgeschlossenem Auftrag werden übersprungen. Die Kostengrenze für Apify wird ausschließlich im Apify-Konto verwaltet. MailVeri und n8n werden separat abgerechnet. Limits gelten nur für diesen Lauf. Andere Aufträge haben Vorrang. Kein Mailversand.</p>
 <button id=tStart>Kostenpflichtigen Lauf starten</button></details><p role=status id=tAlert></p></article>
 <details id=webBox style="margin:15px 0;padding:18px;border:1px solid #879ba855;border-radius:14px">
 <summary style="cursor:pointer;font-weight:650">Firmen automatisch finden · Webseiten prüfen</summary>
@@ -252,9 +252,9 @@ dialog button{background:#234252;color:white;border:0}dialog .bar{margin:0 0 12p
 <small id=rGeoHint></small>
 <div class=flex><label><input id=rd0 type=checkbox checked> Mo</label><label><input id=rd1 type=checkbox checked> Di</label><label><input id=rd2 type=checkbox checked> Mi</label><label><input id=rd3 type=checkbox checked> Do</label><label><input id=rd4 type=checkbox checked> Fr</label><label><input id=rd5 type=checkbox > Sa</label><label><input id=rd6 type=checkbox > So</label></div>
 <label>Ab Uhrzeit · Berlin<input id=rAt type=time required value="06:00"></label>
-<label>Apify-Planbudget pro Monat (USD)<input id=rUsd type=number min=2 max=10000 step=1 required value=20></label>
+
 <label>MailVeri-Prüfungen pro Monat<input id=rChecks type=number min=1 max=50000 step=1 required value=200></label>
-<small id=rEstimate></small><small>Je Plan und Kalendermonat. Wir reservieren pro Lauf 2 USD und die volle Prüfzahl, auch bei Fehlern. Die tatsächliche Rechnung kann abweichen. Einzelaufträge zählen separat.</small>
+<small id=rEstimate></small><small>Pro Lauf wird die volle Prüfzahl reserviert, auch bei Fehlern. Die Apify-Kostengrenze gilt kontoweit und wird bei Apify verwaltet.</small>
 <button id=rSchedule class=primary>Zeitplan pausiert speichern</button> <button id=rReset hidden>Abbrechen</button></details></article>
 <section><div id=rPlans></div><div class=bar><h2>Aufträge</h2><small id=rTime></small></div><div id=rJobs></div>
 <small>n8n prüft alle fünf Minuten auf neue Aufträge. Die Trefferzahl ist eine Obergrenze. Bekannte Firmen ohne Kontakt werden bei einem erneuten Treffer nochmals geprüft. Gesperrte Domains bleiben ausgeschlossen.</small></section></div></main></div>
@@ -864,8 +864,8 @@ const timedTargets=new Map();
 function timedRender(){
  const box=e('tTargets');box.replaceChildren();
  for(const [k,v] of timedTargets){const b=node('button',v.label+' ×');b.onclick=()=>{timedTargets.delete(k);timedRender()};box.append(b)}
- const attempts=Math.min(Math.floor(+e('tUsd').value/2),Math.ceil(+e('tChecks').value/+e('tQty').value));
- put('tEstimate',timedTargets.size+' Ziele · Budget für maximal '+(Number.isFinite(attempts)?Math.max(0,attempts):0)+' Versuche. Bei ausgeschöpften Zielen endet der Lauf früher.');
+ const attempts=Math.ceil(+e('tChecks').value/+e('tQty').value);
+ put('tEstimate',timedTargets.size+' Ziele · Prüfkontingent für maximal '+(Number.isFinite(attempts)?Math.max(0,attempts):0)+' Versuche. Bei ausgeschöpften Zielen endet der Lauf früher.');
  e('tStart').disabled=timedBusy||!timedTargets.size||!timedLast||timedLast.active||timedLast.running>0;
 }
 function timedAdd(states){
@@ -956,7 +956,7 @@ async function timedCall(p={}){
  warning.hidden=!(d.id&&!d.active&&d.errors>0);
  warning.textContent=warning.hidden?'':'Zeitlauf mit Fehlern beendet. '+(d.reason||'')+' – Bitte prüfe die betroffenen Aufträge vor einem Neustart.';
  put('tStatus',!d.id?'Kein Zeitlauf gestartet':(d.active?'Aktiv bis '+new Date(d.until_at).toLocaleString('de-DE',{timeZone:'Europe/Berlin'})+' Uhr (Berlin)':d.reason||'Zeitlimit erreicht')+' · '+d.jobs+' Versuche · '+d.running+' in Arbeit · '+d.errors+' Fehler');
- if(d.id)for(const [title,value] of [['Neue Firmen',d.firms],['Adressen',d.emails],['Geprüft',d.tested],['Technisch gültig',d.valid],['Apify reserviert',d.reserved+' / '+d.usd+' USD'],['Prüfungen reserviert',d.credits+' / '+d.checks]]){
+ if(d.id)for(const [title,value] of [['Neue Firmen',d.firms],['Adressen',d.emails],['Geprüft',d.tested],['Technisch gültig',d.valid],['Prüfungen reserviert',d.credits+' / '+d.checks]]){
  const card=node('div','');card.style.cssText='padding:12px;border:1px solid #879ba844;border-radius:12px';card.append(node('small',title),node('br',''),node('strong',String(value)));stats.append(card)}
  put('tNote',d.id?'Reservierungen sind keine Rechnungsbeträge. Stopp verhindert neue Aufträge. Begonnene Aufträge laufen zu Ende.':'');
  if(p.op){put('tAlert',p.op==='start'?'Gestartet. n8n prüft alle fünf Minuten.':'Gestoppt.');if(p.op==='start'){e('tSetup').open=false;timedTargets.clear()}}
@@ -966,12 +966,12 @@ async function timedCall(p={}){
 e('tAdd').onclick=()=>timedAdd(false);e('tDE').onclick=()=>timedAdd(true);
 e('tClear').onclick=()=>{timedTargets.clear();timedRender()};
 e('tRefresh').onclick=()=>timedCall();
-for(const id of ['tUsd','tQty','tChecks'])e(id).oninput=timedRender;
+for(const id of ['tQty','tChecks'])e(id).oninput=timedRender;
 e('tStop').onclick=()=>{if(timedLast?.active&&confirm('Keine weiteren Aufträge für diesen Lauf starten?'))timedCall({op:'stop',id:timedLast.id})};
 e('tStart').onclick=()=>{
- if(!['tHours','tUsd','tChecks','tQty'].every(id=>e(id).reportValidity()))return;
- const targets=Array.from(timedTargets.values(),({industry,country,region})=>({industry,country,region})),hours=+e('tHours').value,usd=+e('tUsd').value,checks=+e('tChecks').value,qty=+e('tQty').value;
- if(confirm(targets.length+' Ziele für maximal '+hours+' Stunden starten? Bis zu '+usd+' USD Apify plus bis zu '+checks+' MailVeri-Prüfungen und n8n-Kosten.'))timedCall({op:'start',confirm:'providers',targets,hours,usd,checks,qty,retry:e('tRetry').checked})
+ if(!['tHours','tChecks','tQty'].every(id=>e(id).reportValidity()))return;
+ const targets=Array.from(timedTargets.values(),({industry,country,region})=>({industry,country,region})),hours=+e('tHours').value,checks=+e('tChecks').value,qty=+e('tQty').value;
+ if(confirm(targets.length+' Ziele für maximal '+hours+' Stunden starten? Apify nach Verbrauch gemäß Kontolimit, dazu bis zu '+checks+' MailVeri-Prüfungen und n8n-Kosten.'))timedCall({op:'start',confirm:'providers',targets,hours,checks,qty,retry:e('tRetry').checked})
 };
 function leaveResearch(){
  e('tWarning').hidden=true;timedSeq++;timedBusy=false;timedLast=null;timedTargets.clear();timedRender();e('tSetup').open=false;e('tStop').hidden=true;ovSeq++;ovDirty=false;ovInputs().forEach(el=>el.value='');for(const id of ['ovTotal','ovUsage','ovState','ovGoal'])put(id,'');e('ovBar').value=0;e('ovToggle').disabled=true;e('ovSave').disabled=true;e('ovStats').replaceChildren();e('wawDaily').replaceChildren();put('ovCredit','');e('tStats').replaceChildren();for(const id of ['tNote','tAlert','tStatus'])put(id,'');bulkReset();
@@ -1002,8 +1002,8 @@ function geoHint(){
 }
 e('rGeo').onchange=geoHint;
 function rEstimate(){
- const q=Number(e('rQty').value),n=Math.min(Math.floor(Number(e('rUsd').value)/2),Math.floor(Number(e('rChecks').value)/q));
- put('rEstimate',q>0&&n>0?'Budget für höchstens '+n+' Läufe im Monat.':'Budget für mindestens einen vollständigen Lauf erforderlich.')
+ const q=Number(e('rQty').value),n=Math.floor(Number(e('rChecks').value)/q);
+ put('rEstimate',q>0&&n>0?'Prüfkontingent für höchstens '+n+' Läufe im Monat.':'Prüfkontingent für mindestens einen vollständigen Lauf erforderlich.')
 }
 function rEdit(s){
  rEditing=s;e('rRotation').value=s&&s.industry_id!=null?'fixed':'all';e("rGeo").value=s?s.geo_mode:"world";geoHint();
@@ -1012,24 +1012,24 @@ function rEdit(s){
  if(s){
  e('rSearch').value='';sectors();e('rSector').value=s.industry_id==null?'':String(s.industry_id);e('rCountry').value=s.country;e('rRegion').value=s.region;e('rQty').value=s.qty;e('rRepeat').open=true
  }
- e('rAt').value=s?s.at_time.slice(0,5):'06:00';e('rUsd').value=s?s.usd:20;e('rChecks').value=s?s.checks:200;
+ e('rAt').value=s?s.at_time.slice(0,5):'06:00';e('rChecks').value=s?s.checks:200;
  rDays.forEach((_,i)=>e('rd'+i).checked=s?s.days.includes(i+1):i<5);
  rEstimate();if(s)e('rRepeat').scrollIntoView?.({block:'center'})
 }
-for(const id of ['rChecks','rQty','rUsd'])e(id).oninput=rEstimate;
+for(const id of ['rChecks','rQty'])e(id).oninput=rEstimate;
 e('rReset').onclick=()=>rEdit(null);
 e('rSchedule').onclick=()=>{
  const days=rDays.flatMap((_,i)=>e('rd'+i).checked?[i+1]:[]);
  const rotating=e('rRotation').value==='all';
- if(!researchData||(!rotating&&!e('rSector').value)||!e('rCountry').value||!days.length||!['rQty','rAt','rUsd','rChecks'].every(id=>e(id).reportValidity())||+e('rChecks').value<+e('rQty').value){put('rInfo','Branche, Wochentage, Uhrzeit und Budget für mindestens einen Lauf prüfen.');return}
+ if(!researchData||(!rotating&&!e('rSector').value)||!e('rCountry').value||!days.length||!['rQty','rAt','rChecks'].every(id=>e(id).reportValidity())||+e('rChecks').value<+e('rQty').value){put('rInfo','Branche, Wochentage, Uhrzeit und Prüfkontingent für mindestens einen Lauf prüfen.');return}
  const mode=e('rGeo').value||'world';
- researchCall(rEditing?'edit_schedule':'schedule',{mode,industry:rotating?'all':e('rSector').value,country:mode==='fixed'?e('rCountry').value:'DE',region:mode==='fixed'?e('rRegion').value.trim():'',qty:+e('rQty').value,days,time:e('rAt').value,usd:+e('rUsd').value,checks:+e('rChecks').value,id:rEditing?.id,rev:rEditing?.revision})
+ researchCall(rEditing?'edit_schedule':'schedule',{mode,industry:rotating?'all':e('rSector').value,country:mode==='fixed'?e('rCountry').value:'DE',region:mode==='fixed'?e('rRegion').value.trim():'',qty:+e('rQty').value,days,time:e('rAt').value,checks:+e('rChecks').value,id:rEditing?.id,rev:rEditing?.revision})
 };
 function renderSchedules(){
  const box=e('rPlans');box.replaceChildren();const plans=researchData.schedules||[];
  if(plans.length)box.append(node('h2','Zeitpläne'));
  for(const s of plans){
- const card=node('div',''),bar=node('div','','bar'),left=Math.max(0,Math.min(Math.floor((s.usd-s.spent)/2),Math.floor((s.checks-s.reserved)/s.qty)));
+ const card=node('div',''),bar=node('div','','bar'),left=Math.max(0,Math.floor((s.checks-s.reserved)/s.qty));
  bar.append(node('h3',s.name),node('span',!s.enabled?'Pausiert':!s.available?'Nicht verfügbar':!left?'Monatslimit':'Aktiv','pill '+(s.enabled&&left&&s.available?'s2':'s1')));
  card.append(bar,node('small',[geoLabel(s),'bis '+s.qty+' Treffer'].filter(Boolean).join(' · ')),node('strong',s.days.map(n=>rDays[n-1]).join(', ')+' ab '+s.at_time.slice(0,5)+' Uhr'));
  if(s.industry_id===null){
@@ -1038,13 +1038,13 @@ function renderSchedules(){
  }
  if(s.next_code)card.append(node('small','Nächstes Ziel · '+[s.next_area,researchData.countries.find(c=>c.code===s.next_code)?.name||s.next_code].filter(Boolean).join(', ')));
  if(s.enabled&&s.available&&s.due)card.append(node('small','Nächster Termin ab '+stamp(s.due)+' · Berlin'));
- const meter=node('progress','');meter.max=1;meter.value=Math.max(s.spent/s.usd,s.reserved/s.checks);
- card.append(node('small','Diesen Monat reserviert · '+s.spent+' / '+s.usd+' USD und '+s.reserved+' / '+s.checks+' Prüfungen'),meter,node('small',s.used_checks+' Prüfergebnisse · Budget für '+left+' weitere Läufe'));
+ const meter=node('progress','');meter.max=1;meter.value=s.reserved/s.checks;
+ card.append(node('small','Diesen Monat reserviert · '+s.reserved+' / '+s.checks+' Prüfungen'),meter,node('small',s.used_checks+' Prüfergebnisse · Prüfkontingent für '+left+' weitere Läufe'));
  function action(title,fn){const b=node('button',title);b.onclick=fn;card.append(b)}
  if(s.enabled)action('Pausieren',()=>researchCall('pause',{id:s.id}));
  else if(s.mine){
  action('Bearbeiten',()=>rEdit(s));
- if(s.available)action('Aktivieren',()=>{if(confirm(s.name+' · '+geoLabel(s)+' · '+s.days.map(n=>rDays[n-1]).join(', ')+' ab '+s.at_time.slice(0,5)+' Uhr. Monatlich bis '+s.usd+' USD Apify-Planbudget und '+s.checks+' MailVeri-Prüfungen nach Tarif. Kostenpflichtige Wiederholung aktivieren?'))researchCall('resume',{id:s.id,rev:s.revision,confirm:'monthly_providers'})})
+ if(s.available)action('Aktivieren',()=>{if(confirm(s.name+' · '+geoLabel(s)+' · '+s.days.map(n=>rDays[n-1]).join(', ')+' ab '+s.at_time.slice(0,5)+' Uhr. Apify nach Verbrauch gemäß Kontolimit. Monatlich bis zu '+s.checks+' MailVeri-Prüfungen nach Tarif. Kostenpflichtige Wiederholung aktivieren?'))researchCall('resume',{id:s.id,rev:s.revision,confirm:'monthly_providers'})})
  }
  box.append(card)
  }
@@ -1060,11 +1060,11 @@ function renderJobs(){
  if(!['Entwurf','Abgebrochen','Wartet'].includes(j.stage))card.append(node('p',j.found+' Domains · '+j.added+' neue Firmen · '+j.contacts+' im Lauf gefunden · '+j.checked+' geprüft · '+j.valid+' technisch gültig','measure'));
  if(j.targets>0)card.append(node('p',j.covered+' von '+j.targets+' Firmen mit Kontakt · '+(j.targets-j.covered)+' ohne Kontakt · '+Math.max(0,j.targets-j.added)+' erneut recherchiert','measure'));
  if(j.manual_count)card.append(node('small',j.manual_count+' mit abweichender Domain zur manuellen Prüfung.'));
- if(['Fertig','Fehler'].includes(j.stage))card.append(node('small','Apify-Limit je Suche und Webseitenlauf 1 USD · '+j.checked+' MailVeri-Ergebnisse. Tatsächliche Kosten siehe Anbieterabrechnung.'));
+ if(['Fertig','Fehler'].includes(j.stage))card.append(node('small',''+j.checked+' MailVeri-Ergebnisse. Tatsächliche Kosten siehe Anbieterabrechnung.'));
  if(j.issue)card.append(node('p',j.issue));
  if(j.stage==='Fehler')card.append(node('p','Verarbeitung nicht vollständig. Bitte Provider und bisherigen Stand prüfen, bevor du neu startest.'));
  if(j.mine&&j.stage==='Entwurf'){
- const costs='Apify für Firmensuche und Webseiten mit eingestelltem Limit von je 1 USD pro Lauf. Dazu bis zu '+j.qty+' MailVeri-Prüfungen nach Anbietertarif.';
+ const costs='Apify rechnet nach Verbrauch ab. Die Kostengrenze wird bei Apify verwaltet. Dazu bis zu '+j.qty+' MailVeri-Prüfungen nach Anbietertarif.';
  card.append(node('small',costs));
  const start=node('button','Recherche starten','primary');
  start.onclick=()=>{if(confirm([j.name,j.region,j.country].filter(Boolean).join(' · ')+' — bis zu '+j.qty+' Treffer. '+costs+' Kostenpflichtige Recherche jetzt starten?'))researchCall('start',{id:j.id,confirm:'providers'})};card.append(start)
